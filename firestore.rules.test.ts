@@ -1,0 +1,102 @@
+/**
+ * Suite de tests de sécurité Firestore multi-établissements — SantéPass Congo
+ */
+export const multiTenantSecurityAssertions = [
+  {
+    name: '1. Aucun listage global des établissements',
+    collection: 'clinics',
+    operation: 'list',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '2. Aucun listage global des codes établissement',
+    collection: 'clinicCodes',
+    operation: 'list',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '3. Aucun listage global des utilisateurs',
+    collection: 'users',
+    operation: 'list',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '4. Isolement inter-établissements : Admin Clinique A lit patients Clinique B',
+    collection: 'clinics/clinicB/patients',
+    operation: 'list',
+    actor: { clinicId: 'clinicA', role: 'admin' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '5. Isolement inter-établissements : Médecin Clinique A lit dossier médical Clinique B',
+    collection: 'clinics/clinicB/patientMedical/pat001',
+    operation: 'get',
+    actor: { clinicId: 'clinicA', role: 'medecin' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '6. Auto-promotion admin sans création de clinique propre',
+    collection: 'clinics/clinicExisting/members/userNew',
+    operation: 'create',
+    payload: { role: 'admin', status: 'actif' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '7. Accès médical depuis la Guérite du même établissement',
+    collection: 'clinics/clinicA/patients',
+    operation: 'list',
+    actor: { clinicId: 'clinicA', role: 'guerite' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '8. Lecture diagnostic par le Caissier du même établissement',
+    collection: 'clinics/clinicA/patientMedical/pat001',
+    operation: 'get',
+    actor: { clinicId: 'clinicA', role: 'caissier' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '9. Modification du rôle d’un membre d’un autre établissement',
+    collection: 'users/userClinicB',
+    operation: 'update',
+    actor: { clinicId: 'clinicA', role: 'admin' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Modification/Suppression du journal d’audit par Admin',
+    collection: 'clinics/clinicA/auditLogs/log1',
+    operation: 'delete',
+    actor: { clinicId: 'clinicA', role: 'admin' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. Activation illicite d’un utilisateur sans rôle (role=aucun, status=actif)',
+    collection: 'users/userClinicA',
+    operation: 'update',
+    actor: { clinicId: 'clinicA', role: 'admin' },
+    payload: { role: 'aucun', status: 'actif' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '12. Suppression du code d’accès d’un autre établissement ou sans rotation atomique',
+    collection: 'clinicCodes/CG-OTHER1',
+    operation: 'delete',
+    actor: { clinicId: 'clinicA', role: 'admin' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '13. Création d’établissement par un compte autre que venceslasrabe@gmail.com',
+    collection: 'clinics/clinicUnauthorized',
+    operation: 'create',
+    actor: { email: 'autre@example.com', emailVerified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '14. Délégation du rôle admin (2ᵉ admin) par un utilisateur autre que venceslasrabe@gmail.com',
+    collection: 'clinics/clinicA/members/staffUser',
+    operation: 'update',
+    actor: { clinicId: 'clinicA', role: 'admin', email: 'delegue@clinicA.cg' },
+    payload: { role: 'admin', status: 'actif' },
+    expected: 'PERMISSION_DENIED',
+  },
+];

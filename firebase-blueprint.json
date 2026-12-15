@@ -1,0 +1,532 @@
+{
+  "entities": {
+    "Clinic": {
+      "title": "Établissement de Santé",
+      "description": "Tenant isolé représentant un centre de santé en République du Congo.",
+      "type": "object",
+      "properties": {
+        "clinicId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "country": { "type": "string", "enum": ["République du Congo"] },
+        "currency": { "type": "string", "enum": ["FCFA"] },
+        "email": { "type": "string", "maxLength": 160 },
+        "location": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "businessRegNumber": { "type": "string", "maxLength": 80 },
+        "logoDataUrl": { "type": "string", "maxLength": 120000 },
+        "joinCode": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "demoSeeded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clinicId", "name", "city", "country", "currency", "joinCode", "ownerUid", "demoSeeded", "createdAt", "updatedAt"]
+    },
+    "ClinicCode": {
+      "title": "Code d'accès Établissement",
+      "description": "Index de recherche exacte (get uniquement, sans list) permettant au personnel de demander à rejoindre un établissement.",
+      "type": "object",
+      "properties": {
+        "joinCode": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9\\-]+$" },
+        "clinicId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clinicName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["joinCode", "clinicId", "clinicName", "city", "createdAt"]
+    },
+    "UserAccount": {
+      "title": "Compte Utilisateur",
+      "description": "Compte authentifié rattaché à au plus un établissement.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "clinicId": { "type": "string", "maxLength": 128 },
+        "clinicName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["aucun", "admin", "directeur_general", "guerite", "accueil", "medecin", "infirmier", "caissier", "laborantin", "pharmacien"] },
+        "status": { "type": "string", "enum": ["en_attente", "actif", "suspendu"] },
+        "linkedDoctorId": { "type": "string", "maxLength": 128 },
+        "allowedServices": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "clinicId", "clinicName", "role", "status", "linkedDoctorId", "createdAt", "updatedAt"]
+    },
+    "ClinicMember": {
+      "title": "Membre de l'Établissement",
+      "description": "Rôle et statut d'un compte dans un établissement spécifique.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "clinicId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["aucun", "admin", "directeur_general", "guerite", "accueil", "medecin", "infirmier", "caissier", "laborantin", "pharmacien"] },
+        "status": { "type": "string", "enum": ["en_attente", "actif", "suspendu"] },
+        "linkedDoctorId": { "type": "string", "maxLength": 128 },
+        "allowedServices": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "clinicId", "role", "status", "linkedDoctorId", "createdAt", "updatedAt"]
+    },
+    "GateEntry": {
+      "title": "Passage Guérite",
+      "description": "Enregistrement non médical d'entrée et de sortie à la guérite de l'établissement.",
+      "type": "object",
+      "properties": {
+        "visitorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "visitorType": { "type": "string", "enum": ["patient", "visiteur", "accompagnant", "personnel", "fournisseur"] },
+        "phone": { "type": "string", "maxLength": 30 },
+        "idNumber": { "type": "string", "maxLength": 40 },
+        "destination": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "badgeNumber": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["present", "sorti"] },
+        "entryAt": { "type": "string", "format": "date-time" },
+        "exitAt": { "type": "string", "format": "date-time" },
+        "durationMinutes": { "type": "number" },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "exitByUid": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "visitorName", "visitorType", "phone", "idNumber", "destination", "badgeNumber",
+        "status", "entryAt", "exitAt", "durationMinutes", "recordedByUid", "recordedByName",
+        "exitByUid", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "Doctor": {
+      "title": "Médecin",
+      "description": "Praticien de l'établissement suivant plusieurs patients.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "specialty": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "registrationNumber": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "consultationFeeFcfa": { "type": "number" },
+        "availability": { "type": "string", "enum": ["disponible", "en_consultation", "absent"] },
+        "linkedUserId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "specialty", "registrationNumber", "phone", "consultationFeeFcfa", "availability", "linkedUserId", "createdAt", "updatedAt"]
+    },
+    "Patient": {
+      "title": "Dossier Administratif Patient",
+      "description": "Identité, assurance, taux de couverture, allergies et médecin traitant propres à un établissement.",
+      "type": "object",
+      "properties": {
+        "patientCode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^PAT-[A-Z0-9\\-]+$" },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lastName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "dateOfBirth": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "gender": { "type": "string", "enum": ["M", "F", "Autre"] },
+        "phone": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 200 },
+        "emergencyContactName": { "type": "string", "maxLength": 100 },
+        "emergencyContactPhone": { "type": "string", "maxLength": 30 },
+        "insuranceProvider": { "type": "string", "maxLength": 100 },
+        "insurancePolicyNumber": { "type": "string", "maxLength": 60 },
+        "coverageRate": { "type": "number" },
+        "allergies": { "type": "array" },
+        "primaryDoctorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "primaryDoctorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "patientCode", "firstName", "lastName", "fullName", "dateOfBirth", "gender",
+        "phone", "address", "emergencyContactName", "emergencyContactPhone",
+        "insuranceProvider", "insurancePolicyNumber", "coverageRate", "allergies",
+        "primaryDoctorId", "primaryDoctorName", "createdByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "PatientMedical": {
+      "title": "Volet Médical Confidentiel",
+      "description": "Diagnostics, groupe sanguin, antécédents et notes cliniques isolés par établissement et par rôle.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bloodGroup": { "type": "string", "enum": ["", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+        "chronicConditions": { "type": "string", "maxLength": 500 },
+        "currentDiagnosis": { "type": "string", "maxLength": 1000 },
+        "clinicalNotes": { "type": "string", "maxLength": 2000 },
+        "lastConsultationDate": { "type": "string", "maxLength": 20 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["patientId", "bloodGroup", "chronicConditions", "currentDiagnosis", "clinicalNotes", "lastConsultationDate", "updatedByUid", "updatedByName", "createdAt", "updatedAt"]
+    },
+    "Devis": {
+      "title": "Devis Médical",
+      "description": "Estimation détaillée en FCFA avec prise en charge assurance (sans diagnostic médical).",
+      "type": "object",
+      "properties": {
+        "quoteNumber": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^DEV-[A-Z0-9\\-]+$" },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "insuranceProvider": { "type": "string", "maxLength": 100 },
+        "coverageRate": { "type": "number" },
+        "items": { "type": "array" },
+        "subtotalFcfa": { "type": "number" },
+        "insuranceShareFcfa": { "type": "number" },
+        "patientShareFcfa": { "type": "number" },
+        "status": { "type": "string", "enum": ["brouillon", "valide", "accepte", "expire"] },
+        "validUntil": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "quoteNumber", "patientId", "patientCode", "patientName", "insuranceProvider",
+        "coverageRate", "items", "subtotalFcfa", "insuranceShareFcfa", "patientShareFcfa",
+        "status", "validUntil", "notes", "createdByUid", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "Facture": {
+      "title": "Facture Patient",
+      "description": "Facture et reçu de paiement en FCFA (sans diagnostic médical).",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^FAC-[A-Z0-9\\-]+$" },
+        "quoteId": { "type": "string", "maxLength": 128 },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "insuranceProvider": { "type": "string", "maxLength": 100 },
+        "coverageRate": { "type": "number" },
+        "items": { "type": "array" },
+        "subtotalFcfa": { "type": "number" },
+        "insuranceShareFcfa": { "type": "number" },
+        "patientShareFcfa": { "type": "number" },
+        "amountPaidFcfa": { "type": "number" },
+        "balanceDueFcfa": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["especes", "mobile_money", "carte", "assurance"] },
+        "paymentStatus": { "type": "string", "enum": ["emise", "partielle", "payee", "annulee"] },
+        "issuedDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "invoiceNumber", "quoteId", "patientId", "patientCode", "patientName",
+        "insuranceProvider", "coverageRate", "items", "subtotalFcfa", "insuranceShareFcfa",
+        "patientShareFcfa", "amountPaidFcfa", "balanceDueFcfa", "paymentMethod",
+        "paymentStatus", "issuedDate", "notes", "createdByUid", "createdByName",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "Ordonnance": {
+      "title": "Ordonnance Médicale",
+      "description": "Prescription médicale confidentielle strictement réservée aux rôles médicaux et administrateur.",
+      "type": "object",
+      "properties": {
+        "prescriptionNumber": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^ORD-[A-Z0-9\\-]+$" },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "doctorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "doctorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "doctorRegNumber": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "medications": { "type": "array" },
+        "recommendations": { "type": "string", "maxLength": 1000 },
+        "prescribedDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "prescriptionNumber", "patientId", "patientCode", "patientName", "doctorId",
+        "doctorName", "doctorRegNumber", "medications", "recommendations", "prescribedDate",
+        "createdByUid", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "MedicalConsultation": {
+      "title": "Consultation & Constantes Médicales",
+      "description": "Compte rendu structuré de consultation, constantes vitales, examen clinique et suivi patient.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "doctorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "doctorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "consultationDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "chiefComplaint": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "vitals": { "type": "object" },
+        "clinicalExam": { "type": "string", "maxLength": 1500 },
+        "diagnosis": { "type": "string", "maxLength": 1000 },
+        "examsRequested": { "type": "string", "maxLength": 1000 },
+        "treatmentPlan": { "type": "string", "maxLength": 1500 },
+        "nextAppointmentDate": { "type": "string", "maxLength": 20 },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "patientId", "patientCode", "patientName", "doctorId", "doctorName",
+        "consultationDate", "chiefComplaint", "vitals", "clinicalExam", "diagnosis",
+        "examsRequested", "treatmentPlan", "nextAppointmentDate", "recordedByUid",
+        "recordedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "MedicalOperation": {
+      "title": "Opération & Acte Clinique (Entrée à Sortie)",
+      "description": "Traçabilité des actes, soins, examens, interventions et décisions de sortie réalisés pour un patient de son entrée jusqu'à sa sortie.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "stage": { "type": "string", "enum": ["entree", "constantes", "consultation", "examen", "soins", "intervention", "medicament", "sortie"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "operationDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "operationTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^\\d{2}:\\d{2}$" },
+        "serviceUnit": { "type": "string", "maxLength": 80 },
+        "performerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "performerRole": { "type": "string", "enum": ["admin", "medecin", "infirmier"] },
+        "details": { "type": "string", "maxLength": 1500 },
+        "outcome": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["planifie", "en_cours", "termine", "annule"] },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "patientId", "patientCode", "patientName", "stage", "title", "operationDate",
+        "operationTime", "serviceUnit", "performerName", "performerRole", "details",
+        "outcome", "status", "recordedByUid", "recordedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "Journal d'Audit",
+      "description": "Journal immuable des créations, modifications et consultations de dossiers d'un établissement.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "enum": ["creation", "modification", "consultation"] },
+        "entityType": { "type": "string", "enum": ["patient", "dossier_medical", "consultation_medicale", "operation_medicale", "medecin", "guerite", "utilisateur", "parametre", "devis", "facture", "ordonnance", "rendez_vous", "laboratoire", "pharmacie", "hospitalisation"] },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityLabel": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "details": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "actorRole": { "type": "string", "enum": ["admin", "directeur_general", "guerite", "accueil", "medecin", "infirmier", "caissier", "laborantin", "pharmacien"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "entityType", "entityId", "entityLabel", "details", "actorUid", "actorName", "actorRole", "createdAt"]
+    },
+    "Appointment": {
+      "title": "Rendez-vous Patient",
+      "description": "Planification des consultations, contrôles, prélèvements et vaccinations.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "doctorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "doctorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "appointmentDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "appointmentTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^\\d{2}:\\d{2}$" },
+        "visitType": { "type": "string", "enum": ["consultation", "controle", "prelevement", "vaccination", "urgence"] },
+        "reason": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["planifie", "confirme", "en_salle", "termine", "annule"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "patientId", "patientCode", "patientName", "doctorId", "doctorName",
+        "appointmentDate", "appointmentTime", "visitType", "reason", "status",
+        "notes", "createdByUid", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "LabExam": {
+      "title": "Examen de Laboratoire & Imagerie",
+      "description": "Prescriptions d'analyses paracliniques et bulletins de résultats confidentiels.",
+      "type": "object",
+      "properties": {
+        "examCode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^LAB-[A-Z0-9\\-]+$" },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "doctorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "doctorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["biologie", "parasitologie", "hematologie", "biochimie", "imagerie", "autre"] },
+        "examName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "sampleType": { "type": "string", "maxLength": 60 },
+        "priceFcfa": { "type": "number" },
+        "requestedDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["demande", "preleve", "en_cours", "resultat_disponible", "valide"] },
+        "resultSummary": { "type": "string", "maxLength": 1500 },
+        "referenceRange": { "type": "string", "maxLength": 300 },
+        "interpretation": { "type": "string", "enum": ["en_attente", "normal", "anormal", "critique"] },
+        "completedDate": { "type": "string", "maxLength": 20 },
+        "performedByName": { "type": "string", "maxLength": 100 },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "examCode", "patientId", "patientCode", "patientName", "doctorId", "doctorName",
+        "category", "examName", "sampleType", "priceFcfa", "requestedDate", "status",
+        "resultSummary", "referenceRange", "interpretation", "completedDate", "performedByName",
+        "recordedByUid", "recordedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "PharmacyItem": {
+      "title": "Article Pharmacie & Stock",
+      "description": "Inventaire des médicaments et consommables médicaux de l'établissement.",
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^MED-[A-Z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["comprime", "injectable", "sirop", "consommable", "vaccin", "autre"] },
+        "dosageForm": { "type": "string", "maxLength": 80 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "stockQuantity": { "type": "number" },
+        "minThreshold": { "type": "number" },
+        "unitPriceFcfa": { "type": "number" },
+        "batchNumber": { "type": "string", "maxLength": 40 },
+        "expiryDate": { "type": "string", "maxLength": 10 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sku", "name", "category", "dosageForm", "unit", "stockQuantity",
+        "minThreshold", "unitPriceFcfa", "batchNumber", "expiryDate",
+        "updatedByUid", "updatedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "Hospitalization": {
+      "title": "Séjour Hospitalisation & Lit",
+      "description": "Admission en salle/chambre, suivi de séjour et résumé de sortie.",
+      "type": "object",
+      "properties": {
+        "stayCode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^HOSP-[A-Z0-9\\-]+$" },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "doctorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "doctorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "ward": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "roomNumber": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "bedNumber": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "dailyRateFcfa": { "type": "number" },
+        "admissionDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "expectedDischargeDate": { "type": "string", "maxLength": 20 },
+        "dischargeDate": { "type": "string", "maxLength": 20 },
+        "admissionReason": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "dischargeSummary": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["hospitalise", "observation", "sorti", "transfere"] },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "stayCode", "patientId", "patientCode", "patientName", "doctorId", "doctorName",
+        "ward", "roomNumber", "bedNumber", "dailyRateFcfa", "admissionDate",
+        "expectedDischargeDate", "dischargeDate", "admissionReason", "dischargeSummary",
+        "status", "recordedByUid", "recordedByName", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Profil privé de l'utilisateur et rattachement à son unique établissement."
+    },
+    "/clinics/{clinicId}": {
+      "schema": { "$ref": "#/entities/Clinic" },
+      "description": "Établissements de santé en République du Congo (listage réservé exclusivement à l'administrateur principal venceslasrabe@gmail.com)."
+    },
+    "/clinicCodes/{joinCode}": {
+      "schema": { "$ref": "#/entities/ClinicCode" },
+      "description": "Codes d'invitation pour rejoindre un établissement existant (lecture exacte uniquement)."
+    },
+    "/clinics/{clinicId}/members/{userId}": {
+      "schema": { "$ref": "#/entities/ClinicMember" },
+      "description": "Membres et attributions de rôles internes à l'établissement."
+    },
+    "/clinics/{clinicId}/gateEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/GateEntry" },
+      "description": "Passages guérite de l'établissement."
+    },
+    "/clinics/{clinicId}/doctors/{doctorId}": {
+      "schema": { "$ref": "#/entities/Doctor" },
+      "description": "Médecins de l'établissement."
+    },
+    "/clinics/{clinicId}/patients/{patientId}": {
+      "schema": { "$ref": "#/entities/Patient" },
+      "description": "Dossiers administratifs patients de l'établissement."
+    },
+    "/clinics/{clinicId}/patientMedical/{patientId}": {
+      "schema": { "$ref": "#/entities/PatientMedical" },
+      "description": "Volets médicaux confidentiels de l'établissement."
+    },
+    "/clinics/{clinicId}/devis/{devisId}": {
+      "schema": { "$ref": "#/entities/Devis" },
+      "description": "Devis médicaux et estimations FCFA de l'établissement."
+    },
+    "/clinics/{clinicId}/factures/{factureId}": {
+      "schema": { "$ref": "#/entities/Facture" },
+      "description": "Factures et reçus de paiement FCFA de l'établissement."
+    },
+    "/clinics/{clinicId}/ordonnances/{ordonnanceId}": {
+      "schema": { "$ref": "#/entities/Ordonnance" },
+      "description": "Ordonnances médicales confidentielles de l'établissement."
+    },
+    "/clinics/{clinicId}/medicalConsultations/{consultationId}": {
+      "schema": { "$ref": "#/entities/MedicalConsultation" },
+      "description": "Consultations cliniques et constantes vitales par patient."
+    },
+    "/clinics/{clinicId}/medicalOperations/{operationId}": {
+      "schema": { "$ref": "#/entities/MedicalOperation" },
+      "description": "Opérations, soins, examens et décisions de sortie enregistrés de l'entrée jusqu'à la sortie."
+    },
+    "/clinics/{clinicId}/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Rendez-vous et file d'attente de l'établissement."
+    },
+    "/clinics/{clinicId}/labExams/{examId}": {
+      "schema": { "$ref": "#/entities/LabExam" },
+      "description": "Examens de laboratoire, prélèvements et résultats confidentiels."
+    },
+    "/clinics/{clinicId}/pharmacyItems/{itemId}": {
+      "schema": { "$ref": "#/entities/PharmacyItem" },
+      "description": "Inventaire pharmacie et stock de l'établissement."
+    },
+    "/clinics/{clinicId}/hospitalizations/{stayId}": {
+      "schema": { "$ref": "#/entities/Hospitalization" },
+      "description": "Séjours d'hospitalisation, lits occupés et résumés de sortie."
+    },
+    "/clinics/{clinicId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Journal immuable d'audit de l'établissement."
+    }
+  }
+}

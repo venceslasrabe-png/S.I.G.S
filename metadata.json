@@ -1,0 +1,6 @@
+{
+  "name": "SantéPass — Gestion de Centre de Santé",
+  "description": "Application multi-établissements de gestion de centres de santé en République du Congo (FCFA) avec isolation stricte des données, contrôle d'accès par rôles, guérite, dossiers patients, médecins traitants et journal d'audit.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
