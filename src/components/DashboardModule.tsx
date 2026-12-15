@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Banknote,
   BedDouble,
   Bell,
   Building2,
@@ -35,6 +36,8 @@ import {
   APPOINTMENT_TYPE_LABELS,
   Appointment,
   AppointmentStatus,
+  CashSession,
+  CashTransaction,
   Doctor,
   Facture,
   GateEntry,
@@ -56,6 +59,7 @@ export type DashboardTargetTab =
   | 'laboratoire'
   | 'pharmacie'
   | 'hospitalisation'
+  | 'caisse'
   | 'documents'
   | 'medecins'
   | 'roles'
@@ -70,6 +74,8 @@ interface DashboardModuleProps {
   pharmacyItemsList: PharmacyItem[];
   hospitalizationsList: Hospitalization[];
   facturesList: Facture[];
+  cashSessions?: CashSession[];
+  cashTransactions?: CashTransaction[];
   loading: boolean;
   allowedTabs: DashboardTargetTab[];
   onNavigate: (tab: DashboardTargetTab) => void;
@@ -211,6 +217,8 @@ export function DashboardModule({
   pharmacyItemsList,
   hospitalizationsList,
   facturesList,
+  cashSessions = [],
+  cashTransactions = [],
   loading,
   allowedTabs,
   onNavigate,
@@ -264,8 +272,11 @@ export function DashboardModule({
   const canSeeHosp =
     (allowedTabs.includes('hospitalisation') || allowedTabs.includes('dossier_medical')) &&
     canSeeMedical;
+  const canSeeCaisse =
+    allowedTabs.includes('caisse') &&
+    (effectiveRole === 'admin' || isDirectorGeneral || effectiveRole === 'caissier');
   const canSeeBilling =
-    allowedTabs.includes('documents') &&
+    (allowedTabs.includes('documents') || allowedTabs.includes('caisse')) &&
     (effectiveRole === 'admin' ||
       isDirectorGeneral ||
       effectiveRole === 'accueil' ||
@@ -307,12 +318,19 @@ export function DashboardModule({
 
     const presentGate = gateEntriesList.filter((g) => g.status === 'present').length;
 
+    const openCashSession = cashSessions.find((s) => s.status === 'ouverte') ?? null;
+    const validReceiptsCount = cashTransactions.filter((t) => t.status === 'valide').length;
+    const pendingInvoices = facturesList.filter(
+      (f) => f.paymentStatus !== 'annulee' && f.balanceDueFcfa > 0,
+    );
+
     const totalCollectedFcfa = facturesList
       .filter((f) => f.paymentStatus !== 'annulee')
       .reduce((sum, f) => sum + (Number(f.amountPaidFcfa) || 0), 0);
-    const totalBalanceDueFcfa = facturesList
-      .filter((f) => f.paymentStatus !== 'annulee' && f.paymentStatus !== 'payee')
-      .reduce((sum, f) => sum + (Number(f.balanceDueFcfa) || 0), 0);
+    const totalBalanceDueFcfa = pendingInvoices.reduce(
+      (sum, f) => sum + (Number(f.balanceDueFcfa) || 0),
+      0,
+    );
 
     return {
       recentPatientsCount,
@@ -333,6 +351,9 @@ export function DashboardModule({
       outOfStockItems,
       healthyStockItems,
       presentGate,
+      openCashSession,
+      validReceiptsCount,
+      pendingInvoices,
       totalCollectedFcfa,
       totalBalanceDueFcfa,
     };
@@ -345,6 +366,8 @@ export function DashboardModule({
     pharmacyItemsList,
     gateEntriesList,
     facturesList,
+    cashSessions,
+    cashTransactions,
     todayIso,
   ]);
 
@@ -631,8 +654,28 @@ export function DashboardModule({
       });
     }
 
+    if (canSeeCaisse && !stats.openCashSession && !isDirectorGeneral) {
+      alerts.push({
+        id: 'caisse-fermee',
+        title: 'Aucune session de caisse ouverte',
+        detail: 'Ouvrez la caisse du jour pour encaisser les règlements',
+        targetTab: 'caisse',
+        severity: 'warning',
+      });
+    }
+
+    if (canSeeCaisse && stats.pendingInvoices.length > 0) {
+      alerts.push({
+        id: 'factures-a-encaisser',
+        title: `${stats.pendingInvoices.length} facture(s) en attente d’encaissement`,
+        detail: `Reste à encaisser : ${formatFcfa(stats.totalBalanceDueFcfa)}`,
+        targetTab: 'caisse',
+        severity: 'info',
+      });
+    }
+
     return alerts;
-  }, [canSeePharmacy, canSeeLabs, canSeeAppointments, stats]);
+  }, [canSeePharmacy, canSeeLabs, canSeeAppointments, canSeeCaisse, isDirectorGeneral, stats]);
 
   // Actions rapides 2x2 adaptées aux services autorisés
   const quickActionPool: Array<{
@@ -682,6 +725,16 @@ export function DashboardModule({
       icon: FlaskConical,
       cardClass: 'bg-teal-50/80 hover:bg-teal-100/80 border-teal-200/70 text-teal-950',
       iconClass: 'text-teal-700',
+    },
+    {
+      tab: 'caisse',
+      label: 'Caisse & Reçus',
+      subtitle: stats.openCashSession
+        ? `Ouverte · ${stats.pendingInvoices.length} à encaisser`
+        : `${stats.pendingInvoices.length} facture(s) en attente`,
+      icon: Banknote,
+      cardClass: 'bg-emerald-50/80 hover:bg-emerald-100/80 border-emerald-200/70 text-emerald-950',
+      iconClass: 'text-emerald-700',
     },
     {
       tab: 'documents',
@@ -832,18 +885,21 @@ export function DashboardModule({
       title: 'Taux d’encaissement FCFA',
       centerValue: `${pctPaid}%`,
       centerLabel: 'Encaissé',
-      targetTab: 'documents' as DashboardTargetTab,
-      actionLabel: 'Voir factures',
+      targetTab: (canSeeCaisse ? 'caisse' : 'documents') as DashboardTargetTab,
+      actionLabel: canSeeCaisse ? 'Ouvrir la caisse' : 'Voir factures',
       slices: [
         { label: 'Encaissé', value: stats.totalCollectedFcfa, color: '#10B981' },
         { label: 'Reste dû', value: stats.totalBalanceDueFcfa, color: '#F59E0B' },
       ],
-      footnote: `Encaissé : ${formatFcfa(stats.totalCollectedFcfa)}`,
+      footnote: stats.openCashSession
+        ? `Caisse ${stats.openCashSession.sessionCode} ouverte · ${stats.validReceiptsCount} reçu(s)`
+        : `Encaissé : ${formatFcfa(stats.totalCollectedFcfa)}`,
     };
   }, [
     canSeeHosp,
     canSeePharmacy,
     canSeeLabs,
+    canSeeCaisse,
     stats,
     pharmacyItemsList.length,
     labExamsList,
@@ -1301,7 +1357,7 @@ export function DashboardModule({
         ) : canSeeBilling ? (
           <button
             type="button"
-            onClick={() => onNavigate('documents')}
+            onClick={() => onNavigate(canSeeCaisse ? 'caisse' : 'documents')}
             className="bg-white border border-[#DDE7EA] hover:border-emerald-300 rounded-xl p-4 sm:p-5 text-left transition-colors cursor-pointer"
           >
             <div className="flex items-start gap-3.5">

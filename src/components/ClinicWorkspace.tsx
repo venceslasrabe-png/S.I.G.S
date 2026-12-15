@@ -7,6 +7,7 @@ import {
   query,
 } from 'firebase/firestore';
 import {
+  Banknote,
   BedDouble,
   CalendarClock,
   ClipboardList,
@@ -34,6 +35,8 @@ import { MEDICAL_ROLE_COLORS } from '../lib/medicalTheme';
 import { useAuth } from '../contexts/AuthContext';
 import {
   Appointment,
+  CashSession,
+  CashTransaction,
   Devis,
   Doctor,
   Facture,
@@ -58,6 +61,7 @@ import { MedicalRecordModule } from './MedicalRecordModule';
 import { LabModule } from './LabModule';
 import { PharmacyModule } from './PharmacyModule';
 import { HospitalizationModule } from './HospitalizationModule';
+import { CaisseModule } from './CaisseModule';
 import { DoctorsModule } from './DoctorsModule';
 import { DocumentsModule } from './DocumentsModule';
 import { AdminRolesModule } from './AdminRolesModule';
@@ -81,6 +85,7 @@ const ALL_NAV_ITEMS: NavItem[] = [
   { id: 'laboratoire', label: 'Laboratoire', shortLabel: 'Labo', icon: FlaskConical },
   { id: 'pharmacie', label: 'Pharmacie', shortLabel: 'Pharmacie', icon: Pill },
   { id: 'hospitalisation', label: 'Hospitalisation', shortLabel: 'Lits', icon: BedDouble },
+  { id: 'caisse', label: 'Caisse & Encaissements', shortLabel: 'Caisse', icon: Banknote },
   { id: 'documents', label: 'Devis, Factures & Ordo', shortLabel: 'Docs', icon: FileText },
   { id: 'medecins', label: 'Médecins', shortLabel: 'Médecins', icon: Stethoscope },
   { id: 'roles', label: 'Utilisateurs & Rôles', shortLabel: 'Rôles', icon: UserCog },
@@ -132,6 +137,7 @@ export function ClinicWorkspace() {
 
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
     if (effectiveRole === 'guerite') return 'guerite';
+    if (effectiveRole === 'caissier') return 'caisse';
     return 'dashboard';
   });
 
@@ -153,6 +159,8 @@ export function ClinicWorkspace() {
   const [labExamsList, setLabExamsList] = useState<LabExam[]>([]);
   const [pharmacyItemsList, setPharmacyItemsList] = useState<PharmacyItem[]>([]);
   const [hospitalizationsList, setHospitalizationsList] = useState<Hospitalization[]>([]);
+  const [cashSessions, setCashSessions] = useState<CashSession[]>([]);
+  const [cashTransactions, setCashTransactions] = useState<CashTransaction[]>([]);
   const [loadingClinical, setLoadingClinical] = useState(true);
   const [externalSelectedPatient, setExternalSelectedPatient] = useState<Patient | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -173,6 +181,8 @@ export function ClinicWorkspace() {
     setLabExamsList([]);
     setPharmacyItemsList([]);
     setHospitalizationsList([]);
+    setCashSessions([]);
+    setCashTransactions([]);
   }, [clinicId]);
 
   // Surveillance d'inactivité : avertissement à T-60s puis verrouillage automatique avec purge mémoire
@@ -239,6 +249,8 @@ export function ClinicWorkspace() {
       setLabExamsList([]);
       setPharmacyItemsList([]);
       setHospitalizationsList([]);
+      setCashSessions([]);
+      setCashTransactions([]);
       setLoadingClinical(false);
       return;
     }
@@ -257,6 +269,7 @@ export function ClinicWorkspace() {
       (hasSvc('laboratoire') && roleIn(['admin', 'medecin', 'infirmier', 'laborantin'])) ||
       (hasSvc('hospitalisation') && roleIn(['admin', 'medecin', 'infirmier'])) ||
       (hasSvc('dossier_medical') && roleIn(['admin', 'medecin', 'infirmier'])) ||
+      (hasSvc('caisse') && roleIn(['admin', 'caissier'])) ||
       (hasSvc('documents') && roleIn(['admin', 'accueil', 'caissier', 'medecin', 'infirmier']));
 
     const canReadPatients =
@@ -276,14 +289,19 @@ export function ClinicWorkspace() {
       (hasSvc('rendez_vous') && roleIn(['admin', 'accueil', 'medecin', 'infirmier'])) ||
       (hasSvc('dossier_medical') && roleIn(['admin', 'medecin', 'infirmier'])) ||
       (hasSvc('hospitalisation') && roleIn(['admin', 'medecin', 'infirmier'])) ||
+      (hasSvc('caisse') && roleIn(['admin', 'caissier'])) ||
       (hasSvc('documents') &&
         roleIn(['admin', 'accueil', 'caissier', 'medecin', 'infirmier', 'pharmacien'])) ||
       (hasSvc('medecins') && roleIn(['admin', 'accueil', 'medecin', 'infirmier', 'caissier']));
 
     const canReadBilling =
       isDirectorGeneral ||
+      (hasSvc('caisse') && roleIn(['admin', 'caissier'])) ||
       (hasSvc('documents') && roleIn(['admin', 'accueil', 'caissier', 'medecin', 'infirmier'])) ||
       (hasSvc('dossier_medical') && roleIn(['admin', 'medecin', 'infirmier']));
+
+    const canReadCaisse =
+      isDirectorGeneral || (hasSvc('caisse') && roleIn(['admin', 'caissier']));
 
     const canReadOrdonnances =
       isDirectorGeneral ||
@@ -312,6 +330,7 @@ export function ClinicWorkspace() {
 
     const canReadPharmacy =
       isDirectorGeneral ||
+      (hasSvc('caisse') && roleIn(['admin', 'caissier'])) ||
       (hasSvc('pharmacie') &&
         roleIn(['admin', 'medecin', 'infirmier', 'pharmacien', 'accueil', 'caissier']));
 
@@ -334,6 +353,8 @@ export function ClinicWorkspace() {
     let unsubGateEntries: (() => void) | undefined;
     let unsubLabExams: (() => void) | undefined;
     let unsubHospitalizations: (() => void) | undefined;
+    let unsubCashSessions: (() => void) | undefined;
+    let unsubCashTransactions: (() => void) | undefined;
 
     if (canReadDoctors) {
       const doctorsPath = `clinics/${clinicId}/doctors`;
@@ -864,6 +885,104 @@ export function ClinicWorkspace() {
       setHospitalizationsList([]);
     }
 
+    if (canReadCaisse) {
+      const cashSessionsPath = `clinics/${clinicId}/cashSessions`;
+      const qCashSessions = query(
+        collection(db, 'clinics', clinicId, 'cashSessions'),
+        orderBy('createdAt', 'desc'),
+        limit(100),
+      );
+      unsubCashSessions = onSnapshot(
+        qCashSessions,
+        (snap) => {
+          setCashSessions(
+            snap.docs.map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                sessionCode: data.sessionCode ?? '',
+                sessionDate: data.sessionDate ?? '',
+                status: data.status ?? 'ouverte',
+                cashierUid: data.cashierUid ?? '',
+                cashierName: data.cashierName ?? '',
+                openingFloatFcfa: Number(data.openingFloatFcfa) || 0,
+                cashInFcfa: Number(data.cashInFcfa) || 0,
+                mobileMoneyInFcfa: Number(data.mobileMoneyInFcfa) || 0,
+                cardInFcfa: Number(data.cardInFcfa) || 0,
+                insuranceBilledFcfa: Number(data.insuranceBilledFcfa) || 0,
+                cashOutFcfa: Number(data.cashOutFcfa) || 0,
+                expectedCashFcfa: Number(data.expectedCashFcfa) || 0,
+                countedCashFcfa: Number(data.countedCashFcfa) || 0,
+                varianceFcfa: Number(data.varianceFcfa) || 0,
+                transactionCount: Number(data.transactionCount) || 0,
+                openingNotes: data.openingNotes ?? '',
+                closingNotes: data.closingNotes ?? '',
+                openedAt: data.openedAt ?? null,
+                closedAt: data.closedAt ?? null,
+                closedByUid: data.closedByUid ?? '',
+                closedByName: data.closedByName ?? '',
+                createdAt: data.createdAt ?? null,
+                updatedAt: data.updatedAt ?? null,
+              };
+            }),
+          );
+        },
+        (error) => {
+          handleFirestoreError(error, OperationType.LIST, cashSessionsPath);
+        },
+      );
+
+      const cashTxPath = `clinics/${clinicId}/cashTransactions`;
+      const qCashTx = query(
+        collection(db, 'clinics', clinicId, 'cashTransactions'),
+        orderBy('createdAt', 'desc'),
+        limit(200),
+      );
+      unsubCashTransactions = onSnapshot(
+        qCashTx,
+        (snap) => {
+          setCashTransactions(
+            snap.docs.map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                receiptNumber: data.receiptNumber ?? '',
+                sessionId: data.sessionId ?? '',
+                sessionDate: data.sessionDate ?? '',
+                transactionType: data.transactionType ?? 'encaissement',
+                sourceType: data.sourceType ?? 'facture',
+                factureId: data.factureId ?? '',
+                invoiceNumber: data.invoiceNumber ?? '',
+                patientId: data.patientId ?? '',
+                patientCode: data.patientCode ?? '',
+                patientName: data.patientName ?? '',
+                payerName: data.payerName ?? '',
+                description: data.description ?? '',
+                paymentMethod: data.paymentMethod ?? 'especes',
+                referenceNumber: data.referenceNumber ?? '',
+                amountFcfa: Number(data.amountFcfa) || 0,
+                status: data.status ?? 'valide',
+                cashierUid: data.cashierUid ?? '',
+                cashierName: data.cashierName ?? '',
+                notes: data.notes ?? '',
+                cancelledReason: data.cancelledReason ?? '',
+                cancelledByUid: data.cancelledByUid ?? '',
+                cancelledAt: data.cancelledAt ?? null,
+                createdAt: data.createdAt ?? null,
+                updatedAt: data.updatedAt ?? null,
+              };
+            }),
+          );
+        },
+        (error) => {
+          handleFirestoreError(error, OperationType.LIST, cashTxPath);
+        },
+      );
+    } else {
+      setCashSessions([]);
+      setCashTransactions([]);
+    }
+
     return () => {
       unsubDocs?.();
       unsubPatients?.();
@@ -877,6 +996,8 @@ export function ClinicWorkspace() {
       unsubGateEntries?.();
       unsubLabExams?.();
       unsubHospitalizations?.();
+      unsubCashSessions?.();
+      unsubCashTransactions?.();
     };
   }, [firebaseUser, isActiveAccount, clinicId, effectiveRole, effectiveServices, sessionLocked]);
 
@@ -1407,6 +1528,8 @@ export function ClinicWorkspace() {
               pharmacyItemsList={pharmacyItemsList}
               hospitalizationsList={hospitalizationsList}
               facturesList={facturesList}
+              cashSessions={cashSessions}
+              cashTransactions={cashTransactions}
               loading={loadingClinical}
               allowedTabs={allowedTabs.filter((t): t is DashboardTargetTab => t !== 'dashboard')}
               onNavigate={(tab) => setActiveTab(tab)}
@@ -1477,6 +1600,21 @@ export function ClinicWorkspace() {
             />
           )}
 
+          {activeTab === 'caisse' && allowedTabs.includes('caisse') && (
+            <CaisseModule
+              patients={patients}
+              doctors={doctors}
+              devisList={devisList}
+              facturesList={facturesList}
+              pharmacyItemsList={pharmacyItemsList}
+              labExamsList={labExamsList}
+              hospitalizationsList={hospitalizationsList}
+              cashSessions={cashSessions}
+              cashTransactions={cashTransactions}
+              loading={loadingClinical}
+            />
+          )}
+
           {activeTab === 'documents' && allowedTabs.includes('documents') && (
             <DocumentsModule
               patients={patients}
@@ -1485,6 +1623,9 @@ export function ClinicWorkspace() {
               facturesList={facturesList}
               ordonnancesList={ordonnancesList}
               loading={loadingClinical}
+              onNavigateToCaisse={
+                allowedTabs.includes('caisse') ? () => setActiveTab('caisse') : undefined
+              }
             />
           )}
 

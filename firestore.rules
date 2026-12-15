@@ -151,10 +151,10 @@ service cloud.firestore {
     function isValidAllowedServicesList(data) {
       return !('allowedServices' in data) || (
         data.allowedServices is list &&
-        data.allowedServices.size() <= 12 &&
+        data.allowedServices.size() <= 13 &&
         data.allowedServices.hasOnly([
           'dashboard', 'guerite', 'patients', 'rendez_vous', 'dossier_medical',
-          'laboratoire', 'pharmacie', 'hospitalisation', 'documents', 'medecins', 'roles', 'audit'
+          'laboratoire', 'pharmacie', 'hospitalisation', 'caisse', 'documents', 'medecins', 'roles', 'audit'
         ])
       );
     }
@@ -398,6 +398,87 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidCashSession(data) {
+      return data.keys().hasAll([
+        'sessionCode', 'sessionDate', 'status', 'cashierUid', 'cashierName',
+        'openingFloatFcfa', 'cashInFcfa', 'mobileMoneyInFcfa', 'cardInFcfa',
+        'insuranceBilledFcfa', 'cashOutFcfa', 'expectedCashFcfa', 'countedCashFcfa',
+        'varianceFcfa', 'transactionCount', 'openingNotes', 'closingNotes',
+        'openedAt', 'closedAt', 'closedByUid', 'closedByName', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'sessionCode', 'sessionDate', 'status', 'cashierUid', 'cashierName',
+        'openingFloatFcfa', 'cashInFcfa', 'mobileMoneyInFcfa', 'cardInFcfa',
+        'insuranceBilledFcfa', 'cashOutFcfa', 'expectedCashFcfa', 'countedCashFcfa',
+        'varianceFcfa', 'transactionCount', 'openingNotes', 'closingNotes',
+        'openedAt', 'closedAt', 'closedByUid', 'closedByName', 'createdAt', 'updatedAt'
+      ]) &&
+      data.sessionCode is string && data.sessionCode.size() >= 4 && data.sessionCode.size() <= 32 && data.sessionCode.matches('^CAIS-[A-Z0-9\\-]+$') &&
+      data.sessionDate is string && data.sessionDate.size() == 10 && data.sessionDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.status in ['ouverte', 'cloturee'] &&
+      data.cashierUid is string && isValidId(data.cashierUid) &&
+      data.cashierName is string && data.cashierName.size() >= 1 && data.cashierName.size() <= 100 &&
+      data.openingFloatFcfa is number && data.openingFloatFcfa >= 0 && data.openingFloatFcfa <= 500000000 &&
+      data.cashInFcfa is number && data.cashInFcfa >= 0 && data.cashInFcfa <= 500000000 &&
+      data.mobileMoneyInFcfa is number && data.mobileMoneyInFcfa >= 0 && data.mobileMoneyInFcfa <= 500000000 &&
+      data.cardInFcfa is number && data.cardInFcfa >= 0 && data.cardInFcfa <= 500000000 &&
+      data.insuranceBilledFcfa is number && data.insuranceBilledFcfa >= 0 && data.insuranceBilledFcfa <= 500000000 &&
+      data.cashOutFcfa is number && data.cashOutFcfa >= 0 && data.cashOutFcfa <= 500000000 &&
+      data.expectedCashFcfa is number && data.expectedCashFcfa >= -500000000 && data.expectedCashFcfa <= 500000000 &&
+      data.countedCashFcfa is number && data.countedCashFcfa >= 0 && data.countedCashFcfa <= 500000000 &&
+      data.varianceFcfa is number && data.varianceFcfa >= -500000000 && data.varianceFcfa <= 500000000 &&
+      data.transactionCount is number && data.transactionCount >= 0 && data.transactionCount <= 100000 &&
+      data.openingNotes is string && data.openingNotes.size() <= 400 &&
+      data.closingNotes is string && data.closingNotes.size() <= 400 &&
+      data.openedAt is timestamp &&
+      (data.closedAt == null || data.closedAt is timestamp) &&
+      data.closedByUid is string && data.closedByUid.size() <= 128 &&
+      data.closedByName is string && data.closedByName.size() <= 100 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCashTransaction(data) {
+      return data.keys().hasAll([
+        'receiptNumber', 'sessionId', 'sessionDate', 'transactionType', 'sourceType',
+        'factureId', 'invoiceNumber', 'patientId', 'patientCode', 'patientName',
+        'payerName', 'description', 'paymentMethod', 'referenceNumber', 'amountFcfa',
+        'status', 'cashierUid', 'cashierName', 'notes', 'cancelledReason',
+        'cancelledByUid', 'cancelledAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'receiptNumber', 'sessionId', 'sessionDate', 'transactionType', 'sourceType',
+        'factureId', 'invoiceNumber', 'patientId', 'patientCode', 'patientName',
+        'payerName', 'description', 'paymentMethod', 'referenceNumber', 'amountFcfa',
+        'status', 'cashierUid', 'cashierName', 'notes', 'cancelledReason',
+        'cancelledByUid', 'cancelledAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.receiptNumber is string && data.receiptNumber.size() >= 4 && data.receiptNumber.size() <= 32 && data.receiptNumber.matches('^REC-[A-Z0-9\\-]+$') &&
+      data.sessionId is string && isValidId(data.sessionId) &&
+      data.sessionDate is string && data.sessionDate.size() == 10 && data.sessionDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.transactionType in ['encaissement', 'remboursement', 'decaissement'] &&
+      data.sourceType in ['facture', 'consultation', 'laboratoire', 'pharmacie', 'hospitalisation', 'acte', 'autre'] &&
+      data.factureId is string && data.factureId.size() <= 128 &&
+      data.invoiceNumber is string && data.invoiceNumber.size() <= 32 &&
+      data.patientId is string && data.patientId.size() <= 128 &&
+      data.patientCode is string && data.patientCode.size() <= 32 &&
+      data.patientName is string && data.patientName.size() <= 160 &&
+      data.payerName is string && data.payerName.size() >= 1 && data.payerName.size() <= 160 &&
+      data.description is string && data.description.size() >= 2 && data.description.size() <= 240 &&
+      data.paymentMethod in ['especes', 'mobile_money', 'carte', 'assurance'] &&
+      data.referenceNumber is string && data.referenceNumber.size() <= 80 &&
+      data.amountFcfa is number && data.amountFcfa > 0 && data.amountFcfa <= 50000000 &&
+      data.status in ['valide', 'annule'] &&
+      data.cashierUid is string && isValidId(data.cashierUid) &&
+      data.cashierName is string && data.cashierName.size() >= 1 && data.cashierName.size() <= 100 &&
+      data.notes is string && data.notes.size() <= 400 &&
+      data.cancelledReason is string && data.cancelledReason.size() <= 300 &&
+      data.cancelledByUid is string && data.cancelledByUid.size() <= 128 &&
+      (data.cancelledAt == null || data.cancelledAt is timestamp) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     function isValidMedicationLine(med) {
       return med is map &&
       med.keys().hasAll(['drugName', 'dosage', 'frequency', 'duration', 'instructions']) &&
@@ -524,7 +605,7 @@ service cloud.firestore {
         'actorUid', 'actorName', 'actorRole', 'createdAt'
       ]) &&
       data.action in ['creation', 'modification', 'consultation'] &&
-      data.entityType in ['patient', 'dossier_medical', 'consultation_medicale', 'operation_medicale', 'medecin', 'guerite', 'utilisateur', 'parametre', 'devis', 'facture', 'ordonnance', 'rendez_vous', 'laboratoire', 'pharmacie', 'hospitalisation'] &&
+      data.entityType in ['patient', 'dossier_medical', 'consultation_medicale', 'operation_medicale', 'medecin', 'guerite', 'utilisateur', 'parametre', 'devis', 'facture', 'ordonnance', 'rendez_vous', 'laboratoire', 'pharmacie', 'hospitalisation', 'caisse'] &&
       data.entityId is string && isValidId(data.entityId) &&
       data.entityLabel is string && data.entityLabel.size() >= 1 && data.entityLabel.size() <= 150 &&
       data.details is string && data.details.size() >= 1 && data.details.size() <= 400 &&
@@ -949,6 +1030,7 @@ service cloud.firestore {
           hasServiceAccess(clinicId, 'laboratoire', ['admin', 'medecin', 'infirmier', 'laborantin']) ||
           hasServiceAccess(clinicId, 'hospitalisation', ['admin', 'medecin', 'infirmier']) ||
           hasServiceAccess(clinicId, 'dossier_medical', ['admin', 'medecin', 'infirmier']) ||
+          hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) ||
           hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier', 'medecin', 'infirmier'])
         );
         allow list: if isValidId(clinicId) && (
@@ -959,6 +1041,7 @@ service cloud.firestore {
           hasServiceAccess(clinicId, 'laboratoire', ['admin', 'medecin', 'infirmier', 'laborantin']) ||
           hasServiceAccess(clinicId, 'hospitalisation', ['admin', 'medecin', 'infirmier']) ||
           hasServiceAccess(clinicId, 'dossier_medical', ['admin', 'medecin', 'infirmier']) ||
+          hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) ||
           hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier', 'medecin', 'infirmier'])
         );
 
@@ -1004,6 +1087,7 @@ service cloud.firestore {
           hasServiceAccess(clinicId, 'rendez_vous', ['admin', 'accueil', 'medecin', 'infirmier']) ||
           hasServiceAccess(clinicId, 'dossier_medical', ['admin', 'medecin', 'infirmier']) ||
           hasServiceAccess(clinicId, 'hospitalisation', ['admin', 'medecin', 'infirmier']) ||
+          hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) ||
           hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier', 'medecin', 'infirmier', 'pharmacien']) ||
           hasServiceAccess(clinicId, 'medecins', ['admin', 'accueil', 'medecin', 'infirmier', 'caissier'])
         );
@@ -1015,6 +1099,7 @@ service cloud.firestore {
           hasServiceAccess(clinicId, 'rendez_vous', ['admin', 'accueil', 'medecin', 'infirmier']) ||
           hasServiceAccess(clinicId, 'dossier_medical', ['admin', 'medecin', 'infirmier']) ||
           hasServiceAccess(clinicId, 'hospitalisation', ['admin', 'medecin', 'infirmier']) ||
+          hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) ||
           hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier', 'medecin', 'infirmier', 'pharmacien']) ||
           hasServiceAccess(clinicId, 'medecins', ['admin', 'accueil', 'medecin', 'infirmier', 'caissier'])
         );
@@ -1119,6 +1204,7 @@ service cloud.firestore {
           (
             (
               hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier', 'medecin', 'infirmier']) ||
+              hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) ||
               hasServiceAccess(clinicId, 'dossier_medical', ['admin', 'medecin', 'infirmier'])
             ) && hasClinicRole(clinicId, ['admin', 'accueil', 'caissier', 'medecin', 'infirmier'])
           )
@@ -1128,6 +1214,7 @@ service cloud.firestore {
           (
             (
               hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier', 'medecin', 'infirmier']) ||
+              hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) ||
               hasServiceAccess(clinicId, 'dossier_medical', ['admin', 'medecin', 'infirmier'])
             ) && hasClinicRole(clinicId, ['admin', 'accueil', 'caissier', 'medecin', 'infirmier'])
           )
@@ -1137,7 +1224,10 @@ service cloud.firestore {
           isValidId(clinicId) &&
           isValidId(devisId) &&
           isValidDevis(incoming()) &&
-          hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier']) &&
+          (
+            hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier']) ||
+            hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier'])
+          ) &&
           hasClinicRole(clinicId, ['admin', 'accueil', 'caissier']) &&
           incoming().createdByUid == request.auth.uid &&
           incoming().createdAt == request.time &&
@@ -1148,7 +1238,10 @@ service cloud.firestore {
           isValidId(clinicId) &&
           isValidId(devisId) &&
           isValidDevis(incoming()) &&
-          hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier']) &&
+          (
+            hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier']) ||
+            hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier'])
+          ) &&
           hasClinicRole(clinicId, ['admin', 'accueil', 'caissier']) &&
           incoming().quoteNumber == existing().quoteNumber &&
           incoming().patientId == existing().patientId &&
@@ -1169,12 +1262,13 @@ service cloud.firestore {
         allow delete: if isValidId(clinicId) && isValidId(devisId) && isClinicAdmin(clinicId);
       }
 
-      // --- Sous-collection : factures (Facturation & encaissement FCFA, bloqué à la guérite) ---
+      // --- Sous-collection : factures (Émission à l'accueil/caisse, règlement exclusivement à la Caisse FCFA) ---
       match /factures/{factureId} {
         allow get: if isValidId(clinicId) && isValidId(factureId) && (
           isClinicDirectorGeneral(clinicId) ||
           (
             (
+              hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) ||
               hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier', 'medecin', 'infirmier']) ||
               hasServiceAccess(clinicId, 'dossier_medical', ['admin', 'medecin', 'infirmier'])
             ) && hasClinicRole(clinicId, ['admin', 'accueil', 'caissier', 'medecin', 'infirmier'])
@@ -1184,6 +1278,7 @@ service cloud.firestore {
           isClinicDirectorGeneral(clinicId) ||
           (
             (
+              hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) ||
               hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier', 'medecin', 'infirmier']) ||
               hasServiceAccess(clinicId, 'dossier_medical', ['admin', 'medecin', 'infirmier'])
             ) && hasClinicRole(clinicId, ['admin', 'accueil', 'caissier', 'medecin', 'infirmier'])
@@ -1194,18 +1289,39 @@ service cloud.firestore {
           isValidId(clinicId) &&
           isValidId(factureId) &&
           isValidFacture(incoming()) &&
-          hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier']) &&
-          hasClinicRole(clinicId, ['admin', 'accueil', 'caissier']) &&
           incoming().createdByUid == request.auth.uid &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          exists(/databases/$(database)/documents/clinics/$(clinicId)/patients/$(incoming().patientId));
+          exists(/databases/$(database)/documents/clinics/$(clinicId)/patients/$(incoming().patientId)) &&
+          (
+            (
+              hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) &&
+              hasClinicRole(clinicId, ['admin', 'caissier'])
+            ) ||
+            (
+              hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier']) &&
+              hasClinicRole(clinicId, ['admin', 'accueil', 'caissier']) &&
+              (
+                hasClinicRole(clinicId, ['admin', 'caissier']) ||
+                (
+                  incoming().amountPaidFcfa == 0 &&
+                  (
+                    incoming().paymentStatus == 'emise' ||
+                    (incoming().patientShareFcfa == 0 && incoming().paymentStatus == 'payee')
+                  )
+                )
+              )
+            )
+          );
 
         allow update: if isVerified() &&
           isValidId(clinicId) &&
           isValidId(factureId) &&
           isValidFacture(incoming()) &&
-          hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier']) &&
+          (
+            hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) ||
+            hasServiceAccess(clinicId, 'documents', ['admin', 'accueil', 'caissier'])
+          ) &&
           hasClinicRole(clinicId, ['admin', 'accueil', 'caissier']) &&
           incoming().invoiceNumber == existing().invoiceNumber &&
           incoming().quoteId == existing().quoteId &&
@@ -1216,16 +1332,150 @@ service cloud.firestore {
           (
             isClinicAdmin(clinicId) ||
             (
-              !(existing().paymentStatus in ['payee', 'annulee']) &&
+              hasClinicRole(clinicId, ['caissier']) &&
+              existing().paymentStatus != 'annulee' &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'insuranceProvider', 'coverageRate', 'items', 'subtotalFcfa',
                 'insuranceShareFcfa', 'patientShareFcfa', 'amountPaidFcfa',
                 'balanceDueFcfa', 'paymentMethod', 'paymentStatus', 'notes', 'updatedAt'
               ])
+            ) ||
+            (
+              hasClinicRole(clinicId, ['accueil']) &&
+              existing().amountPaidFcfa == 0 &&
+              incoming().amountPaidFcfa == 0 &&
+              existing().paymentStatus == 'emise' &&
+              incoming().paymentStatus in ['emise', 'annulee'] &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'insuranceProvider', 'coverageRate', 'items', 'subtotalFcfa',
+                'insuranceShareFcfa', 'patientShareFcfa', 'balanceDueFcfa',
+                'paymentStatus', 'notes', 'updatedAt'
+              ])
             )
           );
 
         allow delete: if isValidId(clinicId) && isValidId(factureId) && isClinicAdmin(clinicId);
+      }
+
+      // --- Sous-collection : cashSessions (Sessions de caisse FCFA : Admin, Caissier ; DG lecture seule) ---
+      match /cashSessions/{sessionId} {
+        allow get: if isValidId(clinicId) && isValidId(sessionId) && (
+          isClinicDirectorGeneral(clinicId) ||
+          (hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) && hasClinicRole(clinicId, ['admin', 'caissier']))
+        );
+        allow list: if isValidId(clinicId) && (
+          isClinicDirectorGeneral(clinicId) ||
+          (hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) && hasClinicRole(clinicId, ['admin', 'caissier']))
+        );
+
+        allow create: if isVerified() &&
+          isValidId(clinicId) &&
+          isValidId(sessionId) &&
+          isValidCashSession(incoming()) &&
+          hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) &&
+          hasClinicRole(clinicId, ['admin', 'caissier']) &&
+          incoming().cashierUid == request.auth.uid &&
+          incoming().status == 'ouverte' &&
+          incoming().cashInFcfa == 0 &&
+          incoming().mobileMoneyInFcfa == 0 &&
+          incoming().cardInFcfa == 0 &&
+          incoming().insuranceBilledFcfa == 0 &&
+          incoming().cashOutFcfa == 0 &&
+          incoming().expectedCashFcfa == incoming().openingFloatFcfa &&
+          incoming().countedCashFcfa == 0 &&
+          incoming().varianceFcfa == 0 &&
+          incoming().transactionCount == 0 &&
+          incoming().closedAt == null &&
+          incoming().closedByUid == '' &&
+          incoming().closedByName == '' &&
+          incoming().openedAt == request.time &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isVerified() &&
+          isValidId(clinicId) &&
+          isValidId(sessionId) &&
+          isValidCashSession(incoming()) &&
+          hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) &&
+          hasClinicRole(clinicId, ['admin', 'caissier']) &&
+          incoming().sessionCode == existing().sessionCode &&
+          incoming().sessionDate == existing().sessionDate &&
+          incoming().cashierUid == existing().cashierUid &&
+          incoming().openingFloatFcfa == existing().openingFloatFcfa &&
+          incoming().openedAt == existing().openedAt &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isClinicAdmin(clinicId) || existing().status == 'ouverte') &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'cashInFcfa', 'mobileMoneyInFcfa', 'cardInFcfa',
+            'insuranceBilledFcfa', 'cashOutFcfa', 'expectedCashFcfa',
+            'countedCashFcfa', 'varianceFcfa', 'transactionCount',
+            'closingNotes', 'closedAt', 'closedByUid', 'closedByName', 'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+
+      // --- Sous-collection : cashTransactions (Reçus & mouvements immuables de caisse FCFA) ---
+      match /cashTransactions/{transactionId} {
+        allow get: if isValidId(clinicId) && isValidId(transactionId) && (
+          isClinicDirectorGeneral(clinicId) ||
+          (hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) && hasClinicRole(clinicId, ['admin', 'caissier']))
+        );
+        allow list: if isValidId(clinicId) && (
+          isClinicDirectorGeneral(clinicId) ||
+          (hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) && hasClinicRole(clinicId, ['admin', 'caissier']))
+        );
+
+        allow create: if isVerified() &&
+          isValidId(clinicId) &&
+          isValidId(transactionId) &&
+          isValidCashTransaction(incoming()) &&
+          hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) &&
+          hasClinicRole(clinicId, ['admin', 'caissier']) &&
+          incoming().cashierUid == request.auth.uid &&
+          incoming().status == 'valide' &&
+          incoming().cancelledReason == '' &&
+          incoming().cancelledByUid == '' &&
+          incoming().cancelledAt == null &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/clinics/$(clinicId)/cashSessions/$(incoming().sessionId)) &&
+          get(/databases/$(database)/documents/clinics/$(clinicId)/cashSessions/$(incoming().sessionId)).data.status == 'ouverte' &&
+          (
+            incoming().patientId == '' ||
+            exists(/databases/$(database)/documents/clinics/$(clinicId)/patients/$(incoming().patientId))
+          );
+
+        allow update: if isVerified() &&
+          isValidId(clinicId) &&
+          isValidId(transactionId) &&
+          isValidCashTransaction(incoming()) &&
+          hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier']) &&
+          hasClinicRole(clinicId, ['admin', 'caissier']) &&
+          existing().status == 'valide' &&
+          incoming().status == 'annule' &&
+          incoming().receiptNumber == existing().receiptNumber &&
+          incoming().sessionId == existing().sessionId &&
+          incoming().sessionDate == existing().sessionDate &&
+          incoming().transactionType == existing().transactionType &&
+          incoming().sourceType == existing().sourceType &&
+          incoming().factureId == existing().factureId &&
+          incoming().invoiceNumber == existing().invoiceNumber &&
+          incoming().patientId == existing().patientId &&
+          incoming().amountFcfa == existing().amountFcfa &&
+          incoming().paymentMethod == existing().paymentMethod &&
+          incoming().cashierUid == existing().cashierUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().cancelledByUid == request.auth.uid &&
+          incoming().cancelledAt == request.time &&
+          incoming().cancelledReason.size() >= 3 &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'cancelledReason', 'cancelledByUid', 'cancelledAt', 'updatedAt'
+          ]);
+
+        allow delete: if false;
       }
 
       // --- Sous-collection : ordonnances (Confidentiel médical : Admin, DG lecture seule, Médecin, Infirmier, Pharmacien en lecture ; Admin, Médecin en écriture) ---
@@ -1509,11 +1759,13 @@ service cloud.firestore {
       match /pharmacyItems/{itemId} {
         allow get: if isValidId(clinicId) && isValidId(itemId) && (
           isClinicDirectorGeneral(clinicId) ||
-          hasServiceAccess(clinicId, 'pharmacie', ['admin', 'medecin', 'infirmier', 'pharmacien', 'accueil', 'caissier'])
+          hasServiceAccess(clinicId, 'pharmacie', ['admin', 'medecin', 'infirmier', 'pharmacien', 'accueil', 'caissier']) ||
+          hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier'])
         );
         allow list: if isValidId(clinicId) && (
           isClinicDirectorGeneral(clinicId) ||
-          hasServiceAccess(clinicId, 'pharmacie', ['admin', 'medecin', 'infirmier', 'pharmacien', 'accueil', 'caissier'])
+          hasServiceAccess(clinicId, 'pharmacie', ['admin', 'medecin', 'infirmier', 'pharmacien', 'accueil', 'caissier']) ||
+          hasServiceAccess(clinicId, 'caisse', ['admin', 'caissier'])
         );
 
         allow create: if isVerified() &&

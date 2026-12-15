@@ -1174,11 +1174,11 @@ export function AdminRolesModule({ doctors }: AdminRolesModuleProps) {
                       </span>
                       {draft.role === 'admin' ? (
                         <span className="text-[11px] font-medium text-teal-800">
-                          Administrateur : tous les 12 services actifs par défaut
+                          Administrateur : tous les 13 services actifs par défaut
                         </span>
                       ) : draft.role === 'directeur_general' ? (
                         <span className="text-[11px] font-medium text-violet-800">
-                          Directeur Général : visualisation des 12 rubriques en lecture seule
+                          Directeur Général : visualisation des 13 rubriques en lecture seule
                         </span>
                       ) : draft.role === 'aucun' ? (
                         <span className="text-[11px] text-amber-700">
@@ -1508,7 +1508,7 @@ export function AdminRolesModule({ doctors }: AdminRolesModuleProps) {
             {
               role: 'Service Accueil',
               guerite: 'Lecture seule',
-              patients: 'Patients, RDV & Devis',
+              patients: 'Patients, RDV, Devis & Fact. émises',
               medical: 'Refusé',
               spec: 'Lecture pharmacie',
               admin: 'Refusé',
@@ -1516,7 +1516,7 @@ export function AdminRolesModule({ doctors }: AdminRolesModuleProps) {
             {
               role: 'Service Caisse',
               guerite: 'Refusé',
-              patients: 'Couverture, Devis & Factures FCFA',
+              patients: 'Caisse FCFA, Reçus, Clôtures & Factures',
               medical: 'Refusé',
               spec: 'Lecture pharmacie',
               admin: 'Refusé',
@@ -1617,7 +1617,7 @@ export function AdminRolesModule({ doctors }: AdminRolesModuleProps) {
               <tr>
                 <td className="py-2.5 px-4 font-medium text-slate-900">Service Accueil</td>
                 <td className="py-2.5 px-4 text-slate-700">Lecture seule</td>
-                <td className="py-2.5 px-4 text-emerald-700">Patients, RDV &amp; Devis</td>
+                <td className="py-2.5 px-4 text-emerald-700">Patients, RDV, Devis &amp; Fact. émises</td>
                 <td className="py-2.5 px-4 text-red-700">Refusé</td>
                 <td className="py-2.5 px-4 text-slate-700">Lecture pharmacie</td>
                 <td className="py-2.5 px-4 text-red-700">Refusé</td>
@@ -1625,7 +1625,7 @@ export function AdminRolesModule({ doctors }: AdminRolesModuleProps) {
               <tr>
                 <td className="py-2.5 px-4 font-medium text-slate-900">Service Caisse</td>
                 <td className="py-2.5 px-4 text-red-700">Refusé</td>
-                <td className="py-2.5 px-4 text-emerald-700">Devis &amp; Factures FCFA</td>
+                <td className="py-2.5 px-4 text-emerald-700">Caisse FCFA, Reçus, Clôtures &amp; Factures</td>
                 <td className="py-2.5 px-4 text-red-700">Refusé</td>
                 <td className="py-2.5 px-4 text-slate-700">Lecture pharmacie</td>
                 <td className="py-2.5 px-4 text-red-700">Refusé</td>

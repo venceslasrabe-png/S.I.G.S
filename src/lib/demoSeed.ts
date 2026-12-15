@@ -934,6 +934,100 @@ export async function seedFictionalClinicData(params: {
     });
 
     await batchModules.commit();
+
+    // 8. Session de caisse ouverte et reçus associés aux factures réglées
+    const batchCaisseOpen = writeBatch(db);
+    batchCaisseOpen.set(doc(db, 'clinics', clinicId, 'cashSessions', 'sess-demo-1'), {
+      sessionCode: 'CAIS-2026-001',
+      sessionDate: todayIso,
+      status: 'ouverte',
+      cashierUid: actor.uid,
+      cashierName: actor.name,
+      openingFloatFcfa: 25000,
+      cashInFcfa: 0,
+      mobileMoneyInFcfa: 0,
+      cardInFcfa: 0,
+      insuranceBilledFcfa: 0,
+      cashOutFcfa: 0,
+      expectedCashFcfa: 25000,
+      countedCashFcfa: 0,
+      varianceFcfa: 0,
+      transactionCount: 0,
+      openingNotes: 'Fond de caisse initial du poste principal (données de démonstration).',
+      closingNotes: '',
+      openedAt: serverTimestamp(),
+      closedAt: null,
+      closedByUid: '',
+      closedByName: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batchCaisseOpen.commit();
+
+    const batchCaisseTx = writeBatch(db);
+    batchCaisseTx.set(doc(db, 'clinics', clinicId, 'cashTransactions', 'tx-demo-1'), {
+      receiptNumber: 'REC-2026-001',
+      sessionId: 'sess-demo-1',
+      sessionDate: todayIso,
+      transactionType: 'encaissement',
+      sourceType: 'facture',
+      factureId: 'fac-demo-1',
+      invoiceNumber: 'FAC-2026-001',
+      patientId: 'pat-001',
+      patientCode: 'PAT-2026-001',
+      patientName: 'Chancel Mabiala',
+      payerName: 'Chancel Mabiala',
+      description: 'Règlement intégral FAC-2026-001 (Consultation + ECG)',
+      paymentMethod: 'mobile_money',
+      referenceNumber: 'MOMO-CG-88412',
+      amountFcfa: 5000,
+      status: 'valide',
+      cashierUid: actor.uid,
+      cashierName: actor.name,
+      notes: 'Paiement Mobile Money confirmé à la caisse.',
+      cancelledReason: '',
+      cancelledByUid: '',
+      cancelledAt: null,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    batchCaisseTx.set(doc(db, 'clinics', clinicId, 'cashTransactions', 'tx-demo-2'), {
+      receiptNumber: 'REC-2026-002',
+      sessionId: 'sess-demo-1',
+      sessionDate: todayIso,
+      transactionType: 'encaissement',
+      sourceType: 'facture',
+      factureId: 'fac-demo-2',
+      invoiceNumber: 'FAC-2026-002',
+      patientId: 'pat-003',
+      patientCode: 'PAT-2026-003',
+      patientName: 'Kévin Ngoma',
+      payerName: 'Kévin Ngoma',
+      description: 'Acompte sur FAC-2026-002 (Consultation pédiatrique & nébulisation)',
+      paymentMethod: 'especes',
+      referenceNumber: '',
+      amountFcfa: 3000,
+      status: 'valide',
+      cashierUid: actor.uid,
+      cashierName: actor.name,
+      notes: 'Acompte espèces encaissé au guichet caisse.',
+      cancelledReason: '',
+      cancelledByUid: '',
+      cancelledAt: null,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    batchCaisseTx.update(doc(db, 'clinics', clinicId, 'cashSessions', 'sess-demo-1'), {
+      cashInFcfa: 3000,
+      mobileMoneyInFcfa: 5000,
+      insuranceBilledFcfa: 34000,
+      expectedCashFcfa: 28000,
+      transactionCount: 2,
+      updatedAt: serverTimestamp(),
+    });
+    await batchCaisseTx.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `clinics/${clinicId}/devis`);
   }
@@ -944,7 +1038,7 @@ export async function seedFictionalClinicData(params: {
     entityType: 'parametre',
     entityId: clinicId,
     entityLabel: `${cleanClinicName} (${cleanCity})`,
-    details: 'Jeu de données fictives initialisé : médecins, patients, consultations, opérations cliniques, rendez-vous, examens labo, pharmacie, hospitalisation, guérite, devis, factures et ordonnances.',
+    details: 'Jeu de données fictives initialisé : médecins, patients, consultations, opérations cliniques, rendez-vous, examens labo, pharmacie, hospitalisation, guérite, devis, factures, caisse FCFA, reçus et ordonnances.',
     actorUid: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,

@@ -99,4 +99,34 @@ export const multiTenantSecurityAssertions = [
     payload: { role: 'admin', status: 'actif' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    name: '15. Suppression physique d’un reçu de caisse (même par Admin)',
+    collection: 'clinics/clinicA/cashTransactions/tx1',
+    operation: 'delete',
+    actor: { clinicId: 'clinicA', role: 'admin' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '16. Encaissement direct en caisse par un rôle non habilité (Accueil ou Médecin)',
+    collection: 'clinics/clinicA/cashTransactions/txNew',
+    operation: 'create',
+    actor: { clinicId: 'clinicA', role: 'accueil' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '17. Création par Accueil d’une facture déjà marquée encaissée sans passer par la Caisse',
+    collection: 'clinics/clinicA/factures/facBypass',
+    operation: 'create',
+    actor: { clinicId: 'clinicA', role: 'accueil' },
+    payload: { amountPaidFcfa: 10000, paymentStatus: 'payee' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '18. Modification par un caissier d’une session de caisse déjà clôturée',
+    collection: 'clinics/clinicA/cashSessions/sessClosed',
+    operation: 'update',
+    actor: { clinicId: 'clinicA', role: 'caissier' },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
+

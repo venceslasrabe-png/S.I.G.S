@@ -324,11 +324,11 @@ export function CreateStaffAccountModal({
               </span>
               {staffRole === 'admin' ? (
                 <span className="text-[11px] font-medium text-teal-800">
-                  Tous les 12 services
+                  Tous les 13 services
                 </span>
               ) : staffRole === 'directeur_general' ? (
                 <span className="text-[11px] font-medium text-violet-800">
-                  12 rubriques en lecture seule
+                  13 rubriques en lecture seule
                 </span>
               ) : (
                 <button

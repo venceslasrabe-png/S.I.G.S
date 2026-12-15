@@ -3,6 +3,11 @@ import { computeAge, formatDateFr, formatDurationMinutes, formatFcfa, formatTime
 import { buildPatientParcours } from './patientParcours';
 import {
   BILLING_CATEGORY_LABELS,
+  CASH_SESSION_STATUS_LABELS,
+  CASH_SOURCE_TYPE_LABELS,
+  CASH_TRANSACTION_TYPE_LABELS,
+  CashSession,
+  CashTransaction,
   Clinic,
   DEVIS_STATUS_LABELS,
   Devis,
@@ -1332,4 +1337,366 @@ export function downloadHospitalizationPdf(params: {
   drawFooter(doc, meta, "Billet d'hospitalisation · Secret médical");
   doc.save(`hospitalisation-${safePdfText(stay.stayCode)}.pdf`);
 }
+
+// 10. PDF Reçu de Caisse FCFA
+export function downloadCashReceiptPdf(params: {
+  meta: PdfClinicMeta;
+  transaction: CashTransaction;
+  facture?: Facture;
+  patient?: Patient;
+}): void {
+  const { meta, transaction, facture, patient } = params;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const isCancelled = transaction.status === 'annule';
+  const accent: [number, number, number] = isCancelled ? [185, 28, 28] : [5, 150, 105];
+
+  let y = drawClinicHeader(
+    doc,
+    meta,
+    'Caisse & Encaissements',
+    isCancelled ? 'Reçu de Caisse (ANNULÉ)' : 'Reçu Officiel de Caisse',
+    transaction.receiptNumber,
+    accent,
+  );
+
+  y = drawSectionHeading(doc, y, 'Identification du Règlement', [11, 34, 57]);
+  y = drawKeyValueRow(
+    doc,
+    y,
+    'Patient / Bénéficiaire',
+    transaction.patientName
+      ? `${transaction.patientName}${transaction.patientCode ? ` (${transaction.patientCode})` : ''}`
+      : transaction.payerName,
+    'Payeur / Déposant',
+    transaction.payerName,
+  );
+  if (patient?.phone) {
+    y = drawKeyValueRow(
+      doc,
+      y,
+      'Téléphone patient',
+      patient.phone,
+      'Assurance patient',
+      patient.insuranceProvider ? `${patient.insuranceProvider} (${patient.coverageRate}%)` : 'Aucune',
+    );
+  }
+  y = drawKeyValueRow(
+    doc,
+    y,
+    'Type d’opération',
+    CASH_TRANSACTION_TYPE_LABELS[transaction.transactionType],
+    'Origine prestation',
+    CASH_SOURCE_TYPE_LABELS[transaction.sourceType],
+  );
+  y = drawKeyValueRow(
+    doc,
+    y,
+    'Mode de règlement',
+    PAYMENT_METHOD_LABELS[transaction.paymentMethod],
+    'Référence paiement',
+    transaction.referenceNumber || 'Paiement direct guichet',
+  );
+  y = drawKeyValueRow(
+    doc,
+    y,
+    'Horodatage caisse',
+    transaction.createdAt ? formatTimestampDateTime(transaction.createdAt) : pdfDate(transaction.sessionDate),
+    'Caissier(ère)',
+    transaction.cashierName,
+  );
+
+  y += 2;
+  y = drawSectionHeading(doc, y, 'Détail & Montant FCFA', accent);
+  y = drawParagraphBox(doc, y, 'Libellé de la prestation / opération', transaction.description);
+
+  y = ensureSpace(doc, y, 22);
+  doc.setFillColor(isCancelled ? 254 : 240, isCancelled ? 242 : 253, isCancelled ? 242 : 244);
+  doc.setDrawColor(isCancelled ? 252 : 167, isCancelled ? 165 : 243, isCancelled ? 165 : 208);
+  doc.roundedRect(MARGIN, y, CONTENT_W, 18, 1.5, 1.5, 'FD');
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text(
+    safePdfText(
+      isCancelled
+        ? 'Montant initial du reçu (ANNULÉ — non comptabilisé)'
+        : transaction.transactionType === 'encaissement'
+          ? 'Montant net encaissé en caisse (FCFA)'
+          : 'Montant décaissé / remboursé (FCFA)',
+    ),
+    MARGIN + 5,
+    y + 6.5,
+  );
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(isCancelled ? 185 : 5, isCancelled ? 28 : 120, isCancelled ? 28 : 87);
+  doc.text(pdfFcfa(transaction.amountFcfa), PAGE_W - MARGIN - 5, y + 12, { align: 'right' });
+  y += 23;
+
+  if (facture) {
+    y = drawKeyValueRow(
+      doc,
+      y,
+      'Facture associée',
+      `${facture.invoiceNumber} (${PAYMENT_STATUS_LABELS[facture.paymentStatus]})`,
+      'Part à charge patient',
+      pdfFcfa(facture.patientShareFcfa),
+    );
+    y = drawKeyValueRow(
+      doc,
+      y,
+      'Total encaissé sur facture',
+      pdfFcfa(facture.amountPaidFcfa),
+      'Reste dû sur facture',
+      pdfFcfa(facture.balanceDueFcfa),
+    );
+  } else if (transaction.invoiceNumber) {
+    y = drawKeyValueRow(doc, y, 'Facture associée', transaction.invoiceNumber);
+  }
+
+  if (transaction.notes) {
+    y = drawParagraphBox(doc, y, 'Observations de caisse', transaction.notes);
+  }
+
+  if (isCancelled) {
+    y = drawParagraphBox(
+      doc,
+      y,
+      'REÇU ANNULÉ — Motif de l’annulation',
+      transaction.cancelledReason || 'Annulation enregistrée au journal de caisse.',
+      true,
+    );
+  }
+
+  y = ensureSpace(doc, y + 6, 22);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(11, 34, 57);
+  doc.text('Visa Payeur / Patient :', MARGIN, y + 4);
+  doc.text(safePdfText(`Visa Caissier : ${transaction.cashierName}`), PAGE_W - MARGIN, y + 4, {
+    align: 'right',
+  });
+  doc.setDrawColor(203, 213, 225);
+  doc.rect(MARGIN, y + 7, 58, 14);
+  doc.rect(PAGE_W - MARGIN - 58, y + 7, 58, 14);
+
+  drawFooter(doc, meta, 'Reçu de caisse officiel FCFA · Aucune donnée médicale');
+  doc.save(`recu-caisse-${safePdfText(transaction.receiptNumber)}.pdf`);
+}
+
+// 11. PDF Bordereau de Clôture / Session de Caisse FCFA
+export function downloadCashSessionReportPdf(params: {
+  meta: PdfClinicMeta;
+  session: CashSession;
+  transactions: CashTransaction[];
+}): void {
+  const { meta, session, transactions } = params;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+
+  let y = drawClinicHeader(
+    doc,
+    meta,
+    'Contrôle de Caisse',
+    session.status === 'cloturee' ? 'Bordereau de Clôture de Caisse' : 'État Provisoire de Caisse',
+    session.sessionCode,
+    [11, 34, 57],
+  );
+
+  y = drawSectionHeading(doc, y, 'Identification de la Session', [11, 34, 57]);
+  y = drawKeyValueRow(
+    doc,
+    y,
+    'Date comptable',
+    pdfDate(session.sessionDate),
+    'Statut session',
+    CASH_SESSION_STATUS_LABELS[session.status],
+  );
+  y = drawKeyValueRow(
+    doc,
+    y,
+    'Caissier d’ouverture',
+    session.cashierName,
+    'Ouverture de caisse',
+    formatTimestampDateTime(session.openedAt),
+  );
+  y = drawKeyValueRow(
+    doc,
+    y,
+    'Clôture de caisse',
+    session.closedAt ? formatTimestampDateTime(session.closedAt) : 'Session en cours',
+    'Validée par',
+    session.closedByName || '—',
+  );
+
+  y += 2;
+  y = drawSectionHeading(doc, y, 'Synthèse Financière (FCFA)', [15, 118, 110]);
+  y = drawKeyValueRow(
+    doc,
+    y,
+    'Fond de caisse initial',
+    pdfFcfa(session.openingFloatFcfa),
+    'Encaissements Espèces',
+    pdfFcfa(session.cashInFcfa),
+  );
+  y = drawKeyValueRow(
+    doc,
+    y,
+    'Encaissements Mobile Money',
+    pdfFcfa(session.mobileMoneyInFcfa),
+    'Encaissements Carte bancaire',
+    pdfFcfa(session.cardInFcfa),
+  );
+  y = drawKeyValueRow(
+    doc,
+    y,
+    'Prises en charge Assurance',
+    pdfFcfa(session.insuranceBilledFcfa),
+    'Sorties / Remboursements espèces',
+    pdfFcfa(session.cashOutFcfa),
+  );
+  y = drawKeyValueRow(
+    doc,
+    y,
+    'Espèces attendues en tiroir',
+    pdfFcfa(session.expectedCashFcfa),
+    'Espèces comptées (clôture)',
+    session.status === 'cloturee' ? pdfFcfa(session.countedCashFcfa) : 'En attente de clôture',
+  );
+  y = drawKeyValueRow(
+    doc,
+    y,
+    'Écart de caisse constaté',
+    session.status === 'cloturee'
+      ? `${session.varianceFcfa > 0 ? '+' : ''}${pdfFcfa(session.varianceFcfa)}`
+      : '—',
+    'Mouvements validés',
+    `${session.transactionCount} opération(s)`,
+  );
+
+  if (session.openingNotes) {
+    y = drawParagraphBox(doc, y, 'Notes d’ouverture', session.openingNotes);
+  }
+  if (session.closingNotes) {
+    y = drawParagraphBox(doc, y, 'Observations de clôture', session.closingNotes);
+  }
+
+  y += 2;
+  y = drawSectionHeading(
+    doc,
+    y,
+    `Journal des Mouvements de la Session (${transactions.length})`,
+    [11, 34, 57],
+  );
+
+  if (transactions.length === 0) {
+    y = drawParagraphBox(doc, y, 'Mouvements', 'Aucune opération enregistrée sur cette session.');
+  } else {
+    const colWidths = [28, 24, 62, 26, 26, 16];
+    const headers = ['N° Reçu', 'Type', 'Payeur / Prestation', 'Mode', 'Montant FCFA', 'État'];
+
+    const drawTxHeader = (startY: number): number => {
+      doc.setFillColor(11, 34, 57);
+      doc.rect(MARGIN, startY, CONTENT_W, 7.5, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(255, 255, 255);
+      let cx = MARGIN + 2;
+      headers.forEach((h, idx) => {
+        if (idx === 4) {
+          doc.text(safePdfText(h), cx + colWidths[idx] - 2, startY + 5, { align: 'right' });
+        } else {
+          doc.text(safePdfText(h), cx, startY + 5);
+        }
+        cx += colWidths[idx];
+      });
+      return startY + 7.5;
+    };
+
+    y = ensureSpace(doc, y, 16);
+    y = drawTxHeader(y);
+
+    transactions.forEach((tx, idx) => {
+      const desc = `${tx.payerName} - ${tx.description}`;
+      const descLines = doc.splitTextToSize(safePdfText(desc), colWidths[2] - 3);
+      const rowH = Math.max(7.5, descLines.length * 3.8 + 2.5);
+      if (y + rowH > PAGE_H - 24) {
+        doc.addPage();
+        const ctx = pdfContinuationRegistry.get(doc);
+        y = ctx ? drawContinuationHeader(doc, ctx) : 18;
+        y = drawTxHeader(y);
+      }
+
+      if (idx % 2 === 1) {
+        doc.setFillColor(248, 250, 252);
+        doc.rect(MARGIN, y, CONTENT_W, rowH, 'F');
+      }
+      doc.setDrawColor(226, 232, 240);
+      doc.line(MARGIN, y + rowH, PAGE_W - MARGIN, y + rowH);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(tx.status === 'annule' ? 148 : 15, tx.status === 'annule' ? 163 : 23, tx.status === 'annule' ? 184 : 42);
+
+      let cx = MARGIN + 2;
+      doc.text(safePdfText(tx.receiptNumber), cx, y + 4.8);
+      cx += colWidths[0];
+
+      doc.text(
+        safePdfText(
+          tx.transactionType === 'encaissement'
+            ? 'Encaiss.'
+            : tx.transactionType === 'remboursement'
+              ? 'Rembours.'
+              : 'Sortie',
+        ),
+        cx,
+        y + 4.8,
+      );
+      cx += colWidths[1];
+
+      doc.text(descLines, cx, y + 4.5);
+      cx += colWidths[2];
+
+      const modeShort =
+        tx.paymentMethod === 'especes'
+          ? 'Espèces'
+          : tx.paymentMethod === 'mobile_money'
+            ? 'MoMo'
+            : tx.paymentMethod === 'carte'
+              ? 'Carte'
+              : 'Assurance';
+      doc.text(safePdfText(modeShort), cx, y + 4.8);
+      cx += colWidths[3];
+
+      const signedPrefix = tx.transactionType === 'encaissement' ? '+' : '-';
+      doc.setFont('helvetica', 'bold');
+      doc.text(
+        safePdfText(`${signedPrefix}${Math.round(tx.amountFcfa).toLocaleString('fr-FR')}`),
+        cx + colWidths[4] - 2,
+        y + 4.8,
+        { align: 'right' },
+      );
+      cx += colWidths[4];
+
+      doc.setFont('helvetica', 'normal');
+      doc.text(tx.status === 'annule' ? 'Annulé' : 'Valide', cx, y + 4.8);
+
+      y += rowH;
+    });
+  }
+
+  y = ensureSpace(doc, y + 8, 22);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(11, 34, 57);
+  doc.text('Signature Caissier(ère) :', MARGIN, y + 4);
+  doc.text('Visa Direction / Contrôle :', PAGE_W - MARGIN, y + 4, { align: 'right' });
+  doc.setDrawColor(203, 213, 225);
+  doc.rect(MARGIN, y + 7, 58, 14);
+  doc.rect(PAGE_W - MARGIN - 58, y + 7, 58, 14);
+
+  drawFooter(doc, meta, 'Bordereau de contrôle de caisse FCFA');
+  doc.save(`cloture-caisse-${safePdfText(session.sessionCode)}.pdf`);
+}
+
 

@@ -4,6 +4,8 @@ import { Download, Printer, X } from 'lucide-react';
 import { computeAge, formatDateFr, formatDurationMinutes, formatFcfa, formatTimestampDateTime } from '../lib/formatters';
 import {
   PdfClinicMeta,
+  downloadCashReceiptPdf,
+  downloadCashSessionReportPdf,
   downloadConsultationPdf,
   downloadDevisPdf,
   downloadFacturePdf,
@@ -17,6 +19,11 @@ import {
 import { buildPatientParcours } from '../lib/patientParcours';
 import {
   BILLING_CATEGORY_LABELS,
+  CASH_SESSION_STATUS_LABELS,
+  CASH_SOURCE_TYPE_LABELS,
+  CASH_TRANSACTION_TYPE_LABELS,
+  CashSession,
+  CashTransaction,
   DEVIS_STATUS_LABELS,
   Devis,
   Doctor,
@@ -92,6 +99,17 @@ export type PrintableDocumentPayload =
       type: 'hospitalisation';
       stay: Hospitalization;
       patient?: Patient;
+    }
+  | {
+      type: 'caisse_recu';
+      transaction: CashTransaction;
+      facture?: Facture;
+      patient?: Patient;
+    }
+  | {
+      type: 'caisse_cloture';
+      session: CashSession;
+      transactions: CashTransaction[];
     };
 
 interface PrintableDocumentModalProps {
@@ -175,6 +193,21 @@ export function triggerDirectPdfDownload(
         meta: clinicMeta,
         stay: payload.stay,
         patient: payload.patient,
+      });
+      break;
+    case 'caisse_recu':
+      downloadCashReceiptPdf({
+        meta: clinicMeta,
+        transaction: payload.transaction,
+        facture: payload.facture,
+        patient: payload.patient,
+      });
+      break;
+    case 'caisse_cloture':
+      downloadCashSessionReportPdf({
+        meta: clinicMeta,
+        session: payload.session,
+        transactions: payload.transactions,
       });
       break;
   }
@@ -270,6 +303,23 @@ export function PrintableDocumentModal({
           title: 'Billet d’Hospitalisation',
           code: payload.stay.stayCode,
           accentBg: 'bg-cyan-700',
+        };
+      case 'caisse_recu':
+        return {
+          category: 'Caisse & Encaissements',
+          title: payload.transaction.status === 'annule' ? 'Reçu de Caisse (Annulé)' : 'Reçu de Caisse',
+          code: payload.transaction.receiptNumber,
+          accentBg: payload.transaction.status === 'annule' ? 'bg-red-700' : 'bg-emerald-700',
+        };
+      case 'caisse_cloture':
+        return {
+          category: 'Contrôle de Caisse',
+          title:
+            payload.session.status === 'cloturee'
+              ? 'Bordereau de Clôture de Caisse'
+              : 'État Provisoire de Caisse',
+          code: payload.session.sessionCode,
+          accentBg: 'bg-[#0B2239]',
         };
     }
   })();
@@ -432,6 +482,21 @@ export function PrintableDocumentModal({
 
           {payload.type === 'hospitalisation' && (
             <HospitalizationSheetBody stay={payload.stay} patient={payload.patient} />
+          )}
+
+          {payload.type === 'caisse_recu' && (
+            <CashReceiptSheetBody
+              transaction={payload.transaction}
+              facture={payload.facture}
+              patient={payload.patient}
+            />
+          )}
+
+          {payload.type === 'caisse_cloture' && (
+            <CashSessionSheetBody
+              session={payload.session}
+              transactions={payload.transactions}
+            />
           )}
         </div>
 
@@ -1500,3 +1565,336 @@ function HospitalizationSheetBody({
     </>
   );
 }
+
+function CashReceiptSheetBody({
+  transaction,
+  facture,
+  patient,
+}: {
+  transaction: CashTransaction;
+  facture?: Facture;
+  patient?: Patient;
+}) {
+  const isCancelled = transaction.status === 'annule';
+  return (
+    <>
+      <div className="space-y-3">
+        <SheetSectionTitle title="Identification du règlement (FCFA)" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border border-[#DDE7EA] rounded-lg p-4">
+          <div>
+            <p className="text-xs text-slate-500">Patient / Bénéficiaire</p>
+            <p className="font-semibold text-[#0B2239]">
+              {transaction.patientName || transaction.payerName}
+              {transaction.patientCode && (
+                <span className="font-mono text-xs text-slate-500"> · {transaction.patientCode}</span>
+              )}
+            </p>
+            {patient?.phone && <p className="text-xs text-slate-600">{patient.phone}</p>}
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Payeur / Déposant</p>
+            <p className="font-medium text-slate-900">{transaction.payerName}</p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Nature &amp; Origine</p>
+            <p className="font-semibold text-teal-800">
+              {CASH_TRANSACTION_TYPE_LABELS[transaction.transactionType]} ·{' '}
+              {CASH_SOURCE_TYPE_LABELS[transaction.sourceType]}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Mode &amp; Référence</p>
+            <p className="font-medium text-slate-900">
+              {PAYMENT_METHOD_LABELS[transaction.paymentMethod]}
+              {transaction.referenceNumber ? ` · Réf. ${transaction.referenceNumber}` : ''}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Horodatage caisse</p>
+            <p className="font-mono text-xs text-slate-900">
+              {transaction.createdAt
+                ? formatTimestampDateTime(transaction.createdAt)
+                : formatDateFr(transaction.sessionDate)}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Caissier(ère)</p>
+            <p className="font-medium text-slate-900">{transaction.cashierName}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <SheetSectionTitle title="Prestation & Montant encaissé" />
+        <div className="border border-[#DDE7EA] rounded-lg p-4 bg-[#F9FCFC] space-y-3">
+          <div>
+            <p className="text-xs text-slate-500">Objet du règlement</p>
+            <p className="mt-0.5 font-semibold text-[#0B2239]">{transaction.description}</p>
+          </div>
+
+          <div
+            className={`rounded-lg border p-4 flex flex-wrap items-center justify-between gap-3 ${
+              isCancelled
+                ? 'bg-red-50/80 border-red-200 text-red-900'
+                : 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+            }`}
+          >
+            <span className="text-xs font-semibold">
+              {isCancelled
+                ? 'REÇU ANNULÉ (non comptabilisé en caisse)'
+                : transaction.transactionType === 'encaissement'
+                  ? 'Montant net encaissé en caisse (FCFA)'
+                  : 'Montant sorti / remboursé (FCFA)'}
+            </span>
+            <span className="text-xl font-bold font-mono tabular-nums">
+              {formatFcfa(transaction.amountFcfa)}
+            </span>
+          </div>
+
+          {facture && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[#DDE7EA] text-xs">
+              <div>
+                <p className="text-slate-500">Facture liée</p>
+                <p className="font-mono font-semibold text-[#0B2239]">
+                  {facture.invoiceNumber} ({PAYMENT_STATUS_LABELS[facture.paymentStatus]})
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Total payé sur facture</p>
+                <p className="font-mono font-semibold text-emerald-700">
+                  {formatFcfa(facture.amountPaidFcfa)} / {formatFcfa(facture.patientShareFcfa)}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Reste dû sur facture</p>
+                <p
+                  className={`font-mono font-bold ${
+                    facture.balanceDueFcfa > 0 ? 'text-amber-700' : 'text-emerald-700'
+                  }`}
+                >
+                  {formatFcfa(facture.balanceDueFcfa)}
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {transaction.notes && (
+        <div className="border border-[#DDE7EA] rounded-lg p-4 bg-white">
+          <p className="text-xs font-semibold text-slate-600">Observations de caisse</p>
+          <p className="mt-1 text-slate-800 whitespace-pre-wrap">{transaction.notes}</p>
+        </div>
+      )}
+
+      {isCancelled && (
+        <div className="rounded-lg border border-red-200 bg-red-50/80 p-4 text-xs text-red-900">
+          <p className="font-bold">Motif d’annulation :</p>
+          <p className="mt-1">{transaction.cancelledReason || 'Annulé au journal de caisse.'}</p>
+        </div>
+      )}
+
+      <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 text-xs text-slate-600">
+        <div>
+          <p className="font-semibold text-[#0B2239]">Signature Payeur / Patient</p>
+          <div className="mt-1.5 h-16 border border-slate-300 rounded-md" />
+        </div>
+        <div className="sm:text-right">
+          <p className="font-semibold text-[#0B2239]">
+            Visa Caisse : {transaction.cashierName}
+          </p>
+          <div className="mt-1.5 h-16 border border-slate-300 rounded-md" />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function CashSessionSheetBody({
+  session,
+  transactions,
+}: {
+  session: CashSession;
+  transactions: CashTransaction[];
+}) {
+  return (
+    <>
+      <div className="space-y-3">
+        <SheetSectionTitle title="Identification de la session de caisse" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border border-[#DDE7EA] rounded-lg p-4">
+          <div>
+            <p className="text-xs text-slate-500">Date comptable &amp; Statut</p>
+            <p className="font-semibold text-[#0B2239]">
+              {formatDateFr(session.sessionDate)} · {CASH_SESSION_STATUS_LABELS[session.status]}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Caissier d’ouverture</p>
+            <p className="font-semibold text-teal-800">{session.cashierName}</p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Ouverture de caisse</p>
+            <p className="font-mono text-xs text-slate-900">
+              {formatTimestampDateTime(session.openedAt)}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Clôture &amp; Validation</p>
+            <p className="font-mono text-xs text-slate-900">
+              {session.closedAt
+                ? `${formatTimestampDateTime(session.closedAt)} (${session.closedByName || '—'})`
+                : 'Session en cours'}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <SheetSectionTitle title="Synthèse des flux & contrôle d’espèces (FCFA)" />
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 border border-[#DDE7EA] rounded-lg p-4 bg-[#F9FCFC] text-xs">
+          <div>
+            <p className="text-slate-500">Fond de caisse initial</p>
+            <p className="font-mono tabular-nums font-bold text-[#0B2239] mt-0.5">
+              {formatFcfa(session.openingFloatFcfa)}
+            </p>
+          </div>
+          <div>
+            <p className="text-slate-500">Encaissements Espèces</p>
+            <p className="font-mono tabular-nums font-bold text-emerald-700 mt-0.5">
+              {formatFcfa(session.cashInFcfa)}
+            </p>
+          </div>
+          <div>
+            <p className="text-slate-500">Mobile Money</p>
+            <p className="font-mono tabular-nums font-bold text-sky-700 mt-0.5">
+              {formatFcfa(session.mobileMoneyInFcfa)}
+            </p>
+          </div>
+          <div>
+            <p className="text-slate-500">Carte bancaire</p>
+            <p className="font-mono tabular-nums font-bold text-indigo-700 mt-0.5">
+              {formatFcfa(session.cardInFcfa)}
+            </p>
+          </div>
+          <div>
+            <p className="text-slate-500">Prise en charge Assurance</p>
+            <p className="font-mono tabular-nums font-bold text-slate-800 mt-0.5">
+              {formatFcfa(session.insuranceBilledFcfa)}
+            </p>
+          </div>
+          <div>
+            <p className="text-slate-500">Sorties / Remboursements</p>
+            <p className="font-mono tabular-nums font-bold text-red-700 mt-0.5">
+              {formatFcfa(session.cashOutFcfa)}
+            </p>
+          </div>
+          <div className="pt-2 border-t border-[#DDE7EA]">
+            <p className="text-slate-500">Espèces attendues</p>
+            <p className="font-mono tabular-nums font-bold text-[#0B2239] mt-0.5">
+              {formatFcfa(session.expectedCashFcfa)}
+            </p>
+          </div>
+          <div className="pt-2 border-t border-[#DDE7EA]">
+            <p className="text-slate-500">Espèces comptées</p>
+            <p className="font-mono tabular-nums font-bold text-[#0B2239] mt-0.5">
+              {session.status === 'cloturee' ? formatFcfa(session.countedCashFcfa) : '—'}
+            </p>
+          </div>
+          <div className="pt-2 border-t border-[#DDE7EA]">
+            <p className="text-slate-500">Écart constaté</p>
+            <p
+              className={`font-mono tabular-nums font-bold mt-0.5 ${
+                session.varianceFcfa === 0
+                  ? 'text-emerald-700'
+                  : session.varianceFcfa > 0
+                    ? 'text-sky-700'
+                    : 'text-red-700'
+              }`}
+            >
+              {session.status === 'cloturee'
+                ? `${session.varianceFcfa > 0 ? '+' : ''}${formatFcfa(session.varianceFcfa)}`
+                : '—'}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <SheetSectionTitle title={`Journal des mouvements (${transactions.length})`} />
+        {transactions.length === 0 ? (
+          <div className="border border-[#DDE7EA] rounded-lg p-4 text-xs text-slate-500">
+            Aucun mouvement enregistré sur cette session.
+          </div>
+        ) : (
+          <div className="border border-[#DDE7EA] rounded-lg overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#0B2239] text-white">
+                  <th className="py-2 px-3">Reçu</th>
+                  <th className="py-2 px-3">Payeur / Description</th>
+                  <th className="py-2 px-3">Mode</th>
+                  <th className="py-2 px-3 text-right">Montant FCFA</th>
+                  <th className="py-2 px-3">État</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {transactions.map((tx) => (
+                  <tr
+                    key={tx.id}
+                    className={tx.status === 'annule' ? 'bg-red-50/40 text-slate-400 line-through' : ''}
+                  >
+                    <td className="py-2 px-3 font-mono font-semibold text-[#0B2239] whitespace-nowrap">
+                      {tx.receiptNumber}
+                    </td>
+                    <td className="py-2 px-3">
+                      <span className="font-medium text-slate-900">{tx.payerName}</span> ·{' '}
+                      <span>{tx.description}</span>
+                    </td>
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      {PAYMENT_METHOD_LABELS[tx.paymentMethod]}
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
+                      {tx.transactionType === 'encaissement' ? '+' : '-'}
+                      {Math.round(tx.amountFcfa).toLocaleString('fr-FR')}
+                    </td>
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      {tx.status === 'annule' ? 'Annulé' : 'Valide'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {(session.openingNotes || session.closingNotes) && (
+        <div className="border border-[#DDE7EA] rounded-lg p-4 bg-[#F9FCFC] text-xs space-y-2">
+          {session.openingNotes && (
+            <p>
+              <strong className="text-slate-600">Notes d’ouverture :</strong> {session.openingNotes}
+            </p>
+          )}
+          {session.closingNotes && (
+            <p>
+              <strong className="text-slate-600">Observations de clôture :</strong>{' '}
+              {session.closingNotes}
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 text-xs text-slate-600">
+        <div>
+          <p className="font-semibold text-[#0B2239]">Signature Caissier(ère)</p>
+          <div className="mt-1.5 h-16 border border-slate-300 rounded-md" />
+        </div>
+        <div className="sm:text-right">
+          <p className="font-semibold text-[#0B2239]">Visa Direction / Contrôle</p>
+          <div className="mt-1.5 h-16 border border-slate-300 rounded-md" />
+        </div>
+      </div>
+    </>
+  );
+}
+

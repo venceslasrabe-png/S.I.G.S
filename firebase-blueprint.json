@@ -324,7 +324,7 @@
       "type": "object",
       "properties": {
         "action": { "type": "string", "enum": ["creation", "modification", "consultation"] },
-        "entityType": { "type": "string", "enum": ["patient", "dossier_medical", "consultation_medicale", "operation_medicale", "medecin", "guerite", "utilisateur", "parametre", "devis", "facture", "ordonnance", "rendez_vous", "laboratoire", "pharmacie", "hospitalisation"] },
+        "entityType": { "type": "string", "enum": ["patient", "dossier_medical", "consultation_medicale", "operation_medicale", "medecin", "guerite", "utilisateur", "parametre", "devis", "facture", "ordonnance", "rendez_vous", "laboratoire", "pharmacie", "hospitalisation", "caisse"] },
         "entityId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "entityLabel": { "type": "string", "minLength": 1, "maxLength": 150 },
         "details": { "type": "string", "minLength": 1, "maxLength": 400 },
@@ -454,6 +454,81 @@
         "expectedDischargeDate", "dischargeDate", "admissionReason", "dischargeSummary",
         "status", "recordedByUid", "recordedByName", "createdAt", "updatedAt"
       ]
+    },
+    "CashSession": {
+      "title": "Session / Journée de Caisse",
+      "description": "Ouverture et clôture de caisse avec fond initial, totaux par mode de paiement, comptage physique et écart FCFA.",
+      "type": "object",
+      "properties": {
+        "sessionCode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^CAIS-[A-Z0-9\\-]+$" },
+        "sessionDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["ouverte", "cloturee"] },
+        "cashierUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cashierName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "openingFloatFcfa": { "type": "number" },
+        "cashInFcfa": { "type": "number" },
+        "mobileMoneyInFcfa": { "type": "number" },
+        "cardInFcfa": { "type": "number" },
+        "insuranceBilledFcfa": { "type": "number" },
+        "cashOutFcfa": { "type": "number" },
+        "expectedCashFcfa": { "type": "number" },
+        "countedCashFcfa": { "type": "number" },
+        "varianceFcfa": { "type": "number" },
+        "transactionCount": { "type": "number" },
+        "openingNotes": { "type": "string", "maxLength": 300 },
+        "closingNotes": { "type": "string", "maxLength": 400 },
+        "openedAt": { "type": "string", "format": "date-time" },
+        "closedAt": { "type": "string", "format": "date-time" },
+        "closedByUid": { "type": "string", "maxLength": 128 },
+        "closedByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sessionCode", "sessionDate", "status", "cashierUid", "cashierName",
+        "openingFloatFcfa", "cashInFcfa", "mobileMoneyInFcfa", "cardInFcfa",
+        "insuranceBilledFcfa", "cashOutFcfa", "expectedCashFcfa", "countedCashFcfa",
+        "varianceFcfa", "transactionCount", "openingNotes", "closingNotes",
+        "openedAt", "closedAt", "closedByUid", "closedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "CashTransaction": {
+      "title": "Mouvement & Reçu de Caisse",
+      "description": "Encaissement, remboursement ou sortie de caisse immuable rattaché à une session et optionnellement à une facture.",
+      "type": "object",
+      "properties": {
+        "receiptNumber": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^REC-[A-Z0-9\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "transactionType": { "type": "string", "enum": ["encaissement", "remboursement", "decaissement"] },
+        "sourceType": { "type": "string", "enum": ["facture", "consultation", "laboratoire", "pharmacie", "hospitalisation", "acte", "autre"] },
+        "factureId": { "type": "string", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 32 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientCode": { "type": "string", "maxLength": 32 },
+        "patientName": { "type": "string", "maxLength": 160 },
+        "payerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "paymentMethod": { "type": "string", "enum": ["especes", "mobile_money", "carte", "assurance"] },
+        "referenceNumber": { "type": "string", "maxLength": 80 },
+        "amountFcfa": { "type": "number" },
+        "status": { "type": "string", "enum": ["valide", "annule"] },
+        "cashierUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cashierName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "cancelledReason": { "type": "string", "maxLength": 250 },
+        "cancelledByUid": { "type": "string", "maxLength": 128 },
+        "cancelledAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "receiptNumber", "sessionId", "sessionDate", "transactionType", "sourceType",
+        "factureId", "invoiceNumber", "patientId", "patientCode", "patientName",
+        "payerName", "description", "paymentMethod", "referenceNumber", "amountFcfa",
+        "status", "cashierUid", "cashierName", "notes", "cancelledReason",
+        "cancelledByUid", "cancelledAt", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -524,6 +599,14 @@
     "/clinics/{clinicId}/hospitalizations/{stayId}": {
       "schema": { "$ref": "#/entities/Hospitalization" },
       "description": "Séjours d'hospitalisation, lits occupés et résumés de sortie."
+    },
+    "/clinics/{clinicId}/cashSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CashSession" },
+      "description": "Sessions d'ouverture et de clôture de caisse FCFA de l'établissement."
+    },
+    "/clinics/{clinicId}/cashTransactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/CashTransaction" },
+      "description": "Journal immuable des encaissements, remboursements et sorties de caisse."
     },
     "/clinics/{clinicId}/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },

@@ -23,6 +23,7 @@ export type ServiceModuleId =
   | 'laboratoire'
   | 'pharmacie'
   | 'hospitalisation'
+  | 'caisse'
   | 'documents'
   | 'medecins'
   | 'roles'
@@ -238,6 +239,76 @@ export interface Facture {
   updatedAt: Timestamp | null;
 }
 
+export type CashSessionStatus = 'ouverte' | 'cloturee';
+
+export interface CashSession {
+  id: string;
+  sessionCode: string;
+  sessionDate: string;
+  status: CashSessionStatus;
+  cashierUid: string;
+  cashierName: string;
+  openingFloatFcfa: number;
+  cashInFcfa: number;
+  mobileMoneyInFcfa: number;
+  cardInFcfa: number;
+  insuranceBilledFcfa: number;
+  cashOutFcfa: number;
+  expectedCashFcfa: number;
+  countedCashFcfa: number;
+  varianceFcfa: number;
+  transactionCount: number;
+  openingNotes: string;
+  closingNotes: string;
+  openedAt: Timestamp | null;
+  closedAt: Timestamp | null;
+  closedByUid: string;
+  closedByName: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export type CashTransactionType = 'encaissement' | 'remboursement' | 'decaissement';
+
+export type CashSourceType =
+  | 'facture'
+  | 'consultation'
+  | 'laboratoire'
+  | 'pharmacie'
+  | 'hospitalisation'
+  | 'acte'
+  | 'autre';
+
+export type CashTransactionStatus = 'valide' | 'annule';
+
+export interface CashTransaction {
+  id: string;
+  receiptNumber: string;
+  sessionId: string;
+  sessionDate: string;
+  transactionType: CashTransactionType;
+  sourceType: CashSourceType;
+  factureId: string;
+  invoiceNumber: string;
+  patientId: string;
+  patientCode: string;
+  patientName: string;
+  payerName: string;
+  description: string;
+  paymentMethod: PaymentMethod;
+  referenceNumber: string;
+  amountFcfa: number;
+  status: CashTransactionStatus;
+  cashierUid: string;
+  cashierName: string;
+  notes: string;
+  cancelledReason: string;
+  cancelledByUid: string;
+  cancelledAt: Timestamp | null;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
 export interface MedicationLine {
   drugName: string;
   dosage: string;
@@ -344,7 +415,8 @@ export type AuditEntityType =
   | 'rendez_vous'
   | 'laboratoire'
   | 'pharmacie'
-  | 'hospitalisation';
+  | 'hospitalisation'
+  | 'caisse';
 
 export type AppointmentVisitType =
   | 'consultation'
@@ -546,6 +618,7 @@ export const SERVICE_CATALOG: ServiceDefinition[] = [
   { id: 'laboratoire', label: 'Laboratoire', shortLabel: 'Labo', description: 'Analyses, prélèvements et résultats' },
   { id: 'pharmacie', label: 'Pharmacie', shortLabel: 'Pharmacie', description: 'Stock médicaments et alertes' },
   { id: 'hospitalisation', label: 'Hospitalisation', shortLabel: 'Lits', description: 'Salles, lits et résumés de séjour' },
+  { id: 'caisse', label: 'Caisse & Encaissements', shortLabel: 'Caisse', description: 'Règlements FCFA, reçus, sessions et clôture' },
   { id: 'documents', label: 'Devis, Factures & Ordo', shortLabel: 'Docs', description: 'Pièces financières FCFA & ordonnances' },
   { id: 'medecins', label: 'Médecins', shortLabel: 'Médecins', description: 'Praticiens et disponibilité' },
   { id: 'roles', label: 'Utilisateurs & Rôles', shortLabel: 'Rôles', description: 'Accès par service et paramètres', adminOnly: true },
@@ -560,7 +633,7 @@ export const DEFAULT_SERVICES_BY_ROLE: Record<UserRole, ServiceModuleId[]> = {
   directeur_general: ALL_SERVICE_IDS,
   guerite: ['guerite'],
   accueil: ['dashboard', 'patients', 'rendez_vous', 'documents', 'medecins', 'guerite'],
-  caissier: ['dashboard', 'patients', 'documents', 'medecins'],
+  caissier: ['dashboard', 'caisse', 'patients', 'documents', 'medecins'],
   laborantin: ['dashboard', 'laboratoire', 'patients', 'medecins'],
   pharmacien: ['dashboard', 'pharmacie', 'documents', 'patients'],
   infirmier: [
@@ -644,6 +717,27 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   partielle: 'Partielle',
   payee: 'Payée',
   annulee: 'Annulée',
+};
+
+export const CASH_TRANSACTION_TYPE_LABELS: Record<CashTransactionType, string> = {
+  encaissement: 'Encaissement',
+  remboursement: 'Remboursement patient',
+  decaissement: 'Sortie de caisse',
+};
+
+export const CASH_SOURCE_TYPE_LABELS: Record<CashSourceType, string> = {
+  facture: 'Facture émise',
+  consultation: 'Consultation médicale',
+  laboratoire: 'Examen laboratoire',
+  pharmacie: 'Pharmacie / Médicaments',
+  hospitalisation: 'Hospitalisation / Lit',
+  acte: 'Acte / Soins médicaux',
+  autre: 'Autre prestation / Caisse',
+};
+
+export const CASH_SESSION_STATUS_LABELS: Record<CashSessionStatus, string> = {
+  ouverte: 'Ouverte',
+  cloturee: 'Clôturée',
 };
 
 export const OPERATION_STAGE_LABELS: Record<MedicalOperationStage, string> = {

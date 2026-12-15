@@ -31,6 +31,7 @@ const ENTITY_LABELS: Record<AuditLog['entityType'], string> = {
   laboratoire: 'Laboratoire & Examens',
   pharmacie: 'Pharmacie & Stock',
   hospitalisation: 'Hospitalisation & Lits',
+  caisse: 'Caisse & Encaissements',
 };
 
 export function AuditLogModule() {

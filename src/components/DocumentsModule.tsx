@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import {
   ArrowRightLeft,
+  Banknote,
   CreditCard,
   Download,
   FileCheck2,
@@ -35,7 +36,6 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
   Patient,
-  PaymentMethod,
   PaymentStatus,
 } from '../types/clinic';
 import {
@@ -54,6 +54,7 @@ interface DocumentsModuleProps {
   facturesList: Facture[];
   ordonnancesList: Ordonnance[];
   loading: boolean;
+  onNavigateToCaisse?: () => void;
 }
 
 const CATEGORIES: BillingItemCategory[] = [
@@ -62,13 +63,6 @@ const CATEGORIES: BillingItemCategory[] = [
   'examen',
   'soins',
   'pharmacie',
-];
-
-const PAYMENT_METHODS: PaymentMethod[] = [
-  'especes',
-  'mobile_money',
-  'carte',
-  'assurance',
 ];
 
 function computeBillingTotals(items: BillingItem[], coverageRate: number) {
@@ -98,8 +92,10 @@ export function DocumentsModule({
   facturesList,
   ordonnancesList,
   loading,
+  onNavigateToCaisse,
 }: DocumentsModuleProps) {
-  const { firebaseUser, userAccount, clinic, clinicId, effectiveRole } = useAuth();
+  const { firebaseUser, userAccount, clinic, clinicId, effectiveRole, effectiveServices } =
+    useAuth();
 
   const canAccessMedicalOrdonnances =
     effectiveRole === 'admin' ||
@@ -119,6 +115,10 @@ export function DocumentsModule({
     effectiveRole === 'admin' ||
     effectiveRole === 'accueil' ||
     effectiveRole === 'caissier';
+  const canSettleAtCaisse =
+    Boolean(onNavigateToCaisse) &&
+    (effectiveRole === 'admin' ||
+      (effectiveRole === 'caissier' && effectiveServices.includes('caisse')));
 
   const [subTab, setSubTab] = useState<DocSubTab>(() =>
     !canReadBilling || effectiveRole === 'medecin' || effectiveRole === 'infirmier'
@@ -153,8 +153,6 @@ export function DocumentsModule({
   ]);
   const [devisStatus, setDevisStatus] = useState<DevisStatus>('valide');
   const [devisValidUntil, setDevisValidUntil] = useState(defaultValidUntilDate);
-  const [facturePaidFcfa, setFacturePaidFcfa] = useState('0');
-  const [factureMethod, setFactureMethod] = useState<PaymentMethod>('especes');
   const [factureStatus, setFactureStatus] = useState<PaymentStatus>('emise');
   const [factureIssuedDate, setFactureIssuedDate] = useState(todayIsoDate);
   const [billNotes, setBillNotes] = useState('');
@@ -331,8 +329,6 @@ export function DocumentsModule({
       setLinkedQuoteId(fromDevis.id);
       setBillPatientId(fromDevis.patientId);
       setBillItems(fromDevis.items.map((item) => ({ ...item })));
-      setFacturePaidFcfa(String(fromDevis.patientShareFcfa));
-      setFactureMethod('especes');
       setFactureStatus(fromDevis.patientShareFcfa === 0 ? 'payee' : 'emise');
       setFactureIssuedDate(todayIsoDate());
       setBillNotes(fromDevis.notes || `Facture établie d'après le devis ${fromDevis.quoteNumber}`);
@@ -341,8 +337,6 @@ export function DocumentsModule({
       const docFee = firstPatient
         ? (doctorsMap.get(firstPatient.primaryDoctorId)?.consultationFeeFcfa ?? 10000)
         : 10000;
-      const rate = firstPatient?.coverageRate ?? 0;
-      const patientPart = Math.max(0, docFee - Math.round((docFee * rate) / 100));
       setLinkedQuoteId('');
       setBillPatientId(firstPatient?.id ?? '');
       setBillItems([
@@ -354,9 +348,7 @@ export function DocumentsModule({
           totalFcfa: docFee,
         },
       ]);
-      setFacturePaidFcfa(String(patientPart));
-      setFactureMethod('especes');
-      setFactureStatus('payee');
+      setFactureStatus('emise');
       setFactureIssuedDate(todayIsoDate());
       setBillNotes('');
     }
@@ -370,8 +362,6 @@ export function DocumentsModule({
     setLinkedQuoteId(fac.quoteId);
     setBillPatientId(fac.patientId);
     setBillItems(fac.items.map((item) => ({ ...item })));
-    setFacturePaidFcfa(String(fac.amountPaidFcfa));
-    setFactureMethod(fac.paymentMethod);
     setFactureStatus(fac.paymentStatus);
     setFactureIssuedDate(fac.issuedDate);
     setBillNotes(fac.notes);
@@ -526,18 +516,27 @@ export function DocumentsModule({
           setSavingBill(false);
           return;
         }
-        const paid = Math.max(0, Math.min(patientShareFcfa, Math.round(Number(facturePaidFcfa) || 0)));
-        const balance = Math.max(0, patientShareFcfa - paid);
+        // Toute facture émise depuis Documents démarre à 0 FCFA encaissé :
+        // les règlements s'effectuent exclusivement à la rubrique Caisse.
+        const paid = 0;
+        const balance = patientShareFcfa;
         const computedStatus: PaymentStatus =
-          factureStatus === 'annulee'
+          editingFacture && factureStatus === 'annulee'
             ? 'annulee'
-            : balance === 0
+            : patientShareFcfa === 0
               ? 'payee'
-              : paid > 0
-                ? 'partielle'
-                : 'emise';
+              : 'emise';
+        const computedMethod = patientShareFcfa === 0 ? 'assurance' : 'especes';
 
         if (editingFacture) {
+          if (editingFacture.amountPaidFcfa > 0 || editingFacture.paymentStatus !== 'emise') {
+            setBillError(
+              'Cette facture comporte déjà un encaissement ou est soldée. Utilisez la rubrique Caisse pour toute opération financière.',
+            );
+            setSavingBill(false);
+            return;
+          }
+
           await updateDoc(doc(db, 'clinics', clinicId, 'factures', editingFacture.id), {
             insuranceProvider: editingFacture.insuranceProvider,
             coverageRate: editingFacture.coverageRate,
@@ -547,7 +546,7 @@ export function DocumentsModule({
             patientShareFcfa,
             amountPaidFcfa: paid,
             balanceDueFcfa: balance,
-            paymentMethod: factureMethod,
+            paymentMethod: editingFacture.paymentMethod,
             paymentStatus: computedStatus,
             notes: clampString(billNotes, 400),
             updatedAt: serverTimestamp(),
@@ -559,7 +558,7 @@ export function DocumentsModule({
             entityType: 'facture',
             entityId: editingFacture.id,
             entityLabel: `${editingFacture.invoiceNumber} · ${editingFacture.patientName}`,
-            details: `Mise à jour facture (${PAYMENT_STATUS_LABELS[computedStatus]} · Encaissé : ${formatFcfa(paid)}).`,
+            details: `Mise à jour facture en attente (${PAYMENT_STATUS_LABELS[computedStatus]} · Reste à encaisser en Caisse : ${formatFcfa(balance)}).`,
             actorUid: firebaseUser.uid,
             actorName,
             actorRole: effectiveRole as ActiveRole,
@@ -581,7 +580,7 @@ export function DocumentsModule({
             patientShareFcfa,
             amountPaidFcfa: paid,
             balanceDueFcfa: balance,
-            paymentMethod: factureMethod,
+            paymentMethod: computedMethod,
             paymentStatus: computedStatus,
             issuedDate: factureIssuedDate,
             notes: clampString(billNotes, 400),
@@ -607,7 +606,7 @@ export function DocumentsModule({
             entityType: 'facture',
             entityId: ref.id,
             entityLabel: `${invoiceNumber} · ${patient.fullName}`,
-            details: `Création facture (${PAYMENT_STATUS_LABELS[computedStatus]} · Encaissé : ${formatFcfa(paid)} / ${formatFcfa(patientShareFcfa)}).`,
+            details: `Émission facture (${PAYMENT_STATUS_LABELS[computedStatus]} · À encaisser en Caisse : ${formatFcfa(balance)}).`,
             actorUid: firebaseUser.uid,
             actorName,
             actorRole: effectiveRole as ActiveRole,
@@ -998,9 +997,12 @@ export function DocumentsModule({
             <div className="divide-y divide-slate-100">
               {filteredFactures.map((fac) => {
                 const pat = patientsMap.get(fac.patientId);
-                const locked =
-                  effectiveRole !== 'admin' &&
-                  (fac.paymentStatus === 'payee' || fac.paymentStatus === 'annulee');
+                const canEditUnpaid =
+                  canWriteBilling &&
+                  fac.amountPaidFcfa === 0 &&
+                  fac.paymentStatus === 'emise';
+                const needsPayment =
+                  fac.paymentStatus !== 'annulee' && fac.balanceDueFcfa > 0;
                 return (
                   <div
                     key={fac.id}
@@ -1041,13 +1043,28 @@ export function DocumentsModule({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {canWriteBilling && !locked && (
+                      {needsPayment && canSettleAtCaisse && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigateToCaisse?.()}
+                          className="min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Banknote className="w-3.5 h-3.5" />
+                          <span>Régler à la Caisse</span>
+                        </button>
+                      )}
+                      {needsPayment && !canSettleAtCaisse && canWriteBilling && (
+                        <span className="px-2 py-1 text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-md">
+                          À régler en Caisse
+                        </span>
+                      )}
+                      {canEditUnpaid && (
                         <button
                           type="button"
                           onClick={() => openEditFacture(fac)}
                           className="min-h-[36px] px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
                         >
-                          Encaisser / Modifier
+                          Modifier
                         </button>
                       )}
                       <button
@@ -1173,8 +1190,8 @@ export function DocumentsModule({
                       ? `Modifier ${editingDevis.quoteNumber}`
                       : 'Nouveau devis médical (FCFA)'
                     : editingFacture
-                      ? `Encaisser / Modifier ${editingFacture.invoiceNumber}`
-                      : 'Nouvelle facture (FCFA)'}
+                      ? `Modifier ${editingFacture.invoiceNumber}`
+                      : 'Émettre une facture (FCFA)'}
                 </span>
               </h2>
               <button
@@ -1388,51 +1405,33 @@ export function DocumentsModule({
               </div>
 
               {billingModalType === 'facture' && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border border-emerald-200 bg-emerald-50/30 rounded-lg p-3.5">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Montant encaissé (FCFA)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={billTotals.patientShareFcfa}
-                      value={facturePaidFcfa}
-                      onChange={(e) => setFacturePaidFcfa(e.target.value)}
-                      className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white font-mono tabular-nums"
-                    />
+                <div className="border border-teal-200 bg-teal-50/50 rounded-lg p-3.5 space-y-3">
+                  <div className="flex items-start gap-2.5 text-xs text-teal-950">
+                    <Banknote className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+                    <p className="leading-relaxed">
+                      <strong>Règlement centralisé à la Caisse :</strong> toute facture est émise en
+                      attente (<span className="font-mono">0 FCFA</span> encaissé ici). Les
+                      paiements (espèces, Mobile Money, carte, assurance) et l’émission du reçu
+                      officiel s’effectuent exclusivement dans la rubrique <strong>Caisse</strong>.
+                    </p>
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Mode de règlement
-                    </label>
-                    <select
-                      value={factureMethod}
-                      onChange={(e) => setFactureMethod(e.target.value as PaymentMethod)}
-                      className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
-                    >
-                      {PAYMENT_METHODS.map((pm) => (
-                        <option key={pm} value={pm}>
-                          {PAYMENT_METHOD_LABELS[pm]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Annulation éventuelle
-                    </label>
-                    <select
-                      value={factureStatus === 'annulee' ? 'annulee' : 'auto'}
-                      onChange={(e) =>
-                        setFactureStatus(e.target.value === 'annulee' ? 'annulee' : 'emise')
-                      }
-                      className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
-                    >
-                      <option value="auto">Calcul automatique (Émise / Partielle / Payée)</option>
-                      <option value="annulee">Annuler la facture</option>
-                    </select>
-                  </div>
+                  {editingFacture && editingFacture.amountPaidFcfa === 0 && (
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Statut de la facture en attente
+                      </label>
+                      <select
+                        value={factureStatus === 'annulee' ? 'annulee' : 'emise'}
+                        onChange={(e) =>
+                          setFactureStatus(e.target.value === 'annulee' ? 'annulee' : 'emise')
+                        }
+                        className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
+                      >
+                        <option value="emise">Émise (en attente de règlement à la Caisse)</option>
+                        <option value="annulee">Annuler cette facture</option>
+                      </select>
+                    </div>
+                  )}
                 </div>
               )}
 
