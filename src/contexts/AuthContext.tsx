@@ -27,6 +27,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { recordAuditLog } from '../lib/audit';
+import { deleteClinicCompletely, DeleteClinicResult } from '../lib/deleteClinic';
 import { auth, db, getSecondaryAuth, googleProvider } from '../lib/firebase';
 import { handleFirestoreError, OperationType } from '../lib/firestoreError';
 import { clampString } from '../lib/formatters';
@@ -91,6 +92,8 @@ interface AuthContextValue {
   managedClinics: Clinic[];
   switchingClinic: boolean;
   switchClinic: (targetClinic: Clinic) => Promise<void>;
+  deletingClinicId: string | null;
+  deleteClinic: (targetClinic: Clinic) => Promise<DeleteClinicResult>;
   needsEmailVerification: boolean;
   needsClinicOnboarding: boolean;
   authError: string | null;
@@ -144,6 +147,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [clinic, setClinic] = useState<Clinic | null>(null);
   const [managedClinics, setManagedClinics] = useState<Clinic[]>([]);
   const [switchingClinic, setSwitchingClinic] = useState(false);
+  const [deletingClinicId, setDeletingClinicId] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [justSignedOut, setJustSignedOut] = useState(false);
@@ -1310,6 +1314,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const deleteClinic = async (targetClinic: Clinic): Promise<DeleteClinicResult> => {
+    if (!firebaseUser || !canCreateClinic) {
+      throw new Error(
+        `Action réservée exclusivement au compte administrateur principal (${CLINIC_CREATOR_EMAIL}).`,
+      );
+    }
+
+    const uid = firebaseUser.uid;
+    const email = clampString(userAccount?.email || firebaseUser.email || CLINIC_CREATOR_EMAIL, 160);
+    const displayName = clampString(
+      userAccount?.displayName || firebaseUser.displayName || email.split('@')[0] || 'Administrateur',
+      100,
+    );
+    const remainingClinics = managedClinics.filter(
+      (c) => c.clinicId !== targetClinic.clinicId,
+    );
+    const isDeletingActive = targetClinic.clinicId === clinicId;
+
+    setDeletingClinicId(targetClinic.clinicId);
+    if (isDeletingActive) {
+      setSwitchingClinic(true);
+    }
+
+    try {
+      return await deleteClinicCompletely({
+        targetClinic,
+        principalUid: uid,
+        principalEmail: email,
+        principalDisplayName: displayName,
+        activeClinicId: clinicId,
+        remainingClinics,
+        resolveUserCreatedAt,
+      });
+    } finally {
+      setDeletingClinicId(null);
+      if (isDeletingActive) {
+        setSwitchingClinic(false);
+      }
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -1326,6 +1371,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         managedClinics,
         switchingClinic,
         switchClinic,
+        deletingClinicId,
+        deleteClinic,
         needsEmailVerification,
         needsClinicOnboarding,
         authError,

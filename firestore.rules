@@ -33,6 +33,13 @@ service cloud.firestore {
         request.auth.token.email == 'venceslasrabe@gmail.com';
     }
 
+    function isClinicBeingDeletedOrGone(clinicId) {
+      return isValidId(clinicId) && (
+        !exists(/databases/$(database)/documents/clinics/$(clinicId)) ||
+        !existsAfter(/databases/$(database)/documents/clinics/$(clinicId))
+      );
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -818,6 +825,22 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['clinicId', 'clinicName', 'role', 'status', 'linkedDoctorId', 'allowedServices', 'displayName', 'updatedAt'])
           ) ||
           (
+            isClinicCreator() &&
+            (
+              isOwner(userId) ||
+              (!existingHasNoClinic() && isClinicBeingDeletedOrGone(existing().clinicId))
+            ) &&
+            incoming().clinicId == '' &&
+            incoming().clinicName == '' &&
+            incoming().role == 'aucun' &&
+            incoming().status == 'en_attente' &&
+            incoming().linkedDoctorId == '' &&
+            (!('allowedServices' in incoming()) || incoming().allowedServices.size() == 0) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'clinicId', 'clinicName', 'role', 'status', 'linkedDoctorId', 'allowedServices', 'updatedAt'
+            ])
+          ) ||
+          (
             isOwner(userId) &&
             existingHasNoClinic() &&
             isValidId(incoming().clinicId) &&
@@ -859,8 +882,17 @@ service cloud.firestore {
 
       allow delete: if isVerified() &&
         isValidId(joinCode) &&
-        isClinicAdmin(existing().clinicId) &&
-        getAfter(/databases/$(database)/documents/clinics/$(existing().clinicId)).data.joinCode != joinCode;
+        (
+          (
+            isClinicCreator() &&
+            isClinicBeingDeletedOrGone(existing().clinicId)
+          ) ||
+          (
+            isClinicAdmin(existing().clinicId) &&
+            existsAfter(/databases/$(database)/documents/clinics/$(existing().clinicId)) &&
+            getAfter(/databases/$(database)/documents/clinics/$(existing().clinicId)).data.joinCode != joinCode
+          )
+        );
     }
 
     // --- Collection : clinics (Un établissement = un tenant isolé, aucun listage global) ---
@@ -899,7 +931,7 @@ service cloud.firestore {
           'name', 'city', 'email', 'location', 'phone', 'businessRegNumber', 'logoDataUrl', 'joinCode', 'demoSeeded', 'updatedAt'
         ]);
 
-      allow delete: if false;
+      allow delete: if isValidId(clinicId) && isClinicCreator();
 
       // --- Sous-collection : members ---
       match /members/{userId} {
@@ -966,7 +998,10 @@ service cloud.firestore {
           ) &&
           incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'linkedDoctorId', 'allowedServices', 'displayName', 'updatedAt']);
 
-        allow delete: if false;
+        allow delete: if isValidId(clinicId) &&
+          isValidId(userId) &&
+          isClinicCreator() &&
+          isClinicBeingDeletedOrGone(clinicId);
       }
 
       // --- Sous-collection : gateEntries ---
@@ -1413,7 +1448,10 @@ service cloud.firestore {
             'closingNotes', 'closedAt', 'closedByUid', 'closedByName', 'updatedAt'
           ]);
 
-        allow delete: if false;
+        allow delete: if isValidId(clinicId) &&
+          isValidId(sessionId) &&
+          isClinicCreator() &&
+          isClinicBeingDeletedOrGone(clinicId);
       }
 
       // --- Sous-collection : cashTransactions (Reçus & mouvements immuables de caisse FCFA) ---
@@ -1475,7 +1513,10 @@ service cloud.firestore {
             'status', 'cancelledReason', 'cancelledByUid', 'cancelledAt', 'updatedAt'
           ]);
 
-        allow delete: if false;
+        allow delete: if isValidId(clinicId) &&
+          isValidId(transactionId) &&
+          isClinicCreator() &&
+          isClinicBeingDeletedOrGone(clinicId);
       }
 
       // --- Sous-collection : ordonnances (Confidentiel médical : Admin, DG lecture seule, Médecin, Infirmier, Pharmacien en lecture ; Admin, Médecin en écriture) ---
@@ -1872,7 +1913,10 @@ service cloud.firestore {
           incoming().createdAt == request.time;
 
         allow update: if false;
-        allow delete: if false;
+        allow delete: if isValidId(clinicId) &&
+          isValidId(logId) &&
+          isClinicCreator() &&
+          isClinicBeingDeletedOrGone(clinicId);
       }
     }
   }

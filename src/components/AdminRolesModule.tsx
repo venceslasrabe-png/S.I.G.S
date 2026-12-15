@@ -37,8 +37,10 @@ import {
   CreateStaffAccountModal,
   CreatedStaffAccountSummary,
 } from './CreateStaffAccountModal';
+import { DeleteClinicModal } from './DeleteClinicModal';
 import {
   AccountStatus,
+  Clinic,
   ClinicMember,
   CONGO_CITIES,
   DEFAULT_SERVICES_BY_ROLE,
@@ -91,6 +93,7 @@ export function AdminRolesModule({ doctors }: AdminRolesModuleProps) {
     clinicId,
     effectiveRole,
     canCreateClinic,
+    managedClinics,
     inactivityMinutes,
     setInactivityMinutes,
     rotateClinicJoinCode,
@@ -138,6 +141,20 @@ export function AdminRolesModule({ doctors }: AdminRolesModuleProps) {
   // Création d'accès du personnel à l'intérieur de l'établissement
   const [createAccountOpen, setCreateAccountOpen] = useState(false);
   const [createStaffSuccess, setCreateStaffSuccess] = useState<string | null>(null);
+  const [selectedDeleteClinicId, setSelectedDeleteClinicId] = useState<string>(clinicId);
+  const [deleteTargetClinic, setDeleteTargetClinic] = useState<Clinic | null>(null);
+  const [deletedClinicNotice, setDeletedClinicNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (clinicId) {
+      setSelectedDeleteClinicId((prev) => {
+        if (prev && managedClinics.some((c) => c.clinicId === prev)) {
+          return prev;
+        }
+        return clinicId;
+      });
+    }
+  }, [clinicId, managedClinics]);
 
   useEffect(() => {
     if (clinic) {
@@ -1478,6 +1495,73 @@ export function AdminRolesModule({ doctors }: AdminRolesModuleProps) {
         </div>
       </div>
 
+      {canCreateClinic && (
+        <div className="bg-white border border-red-200 rounded-xl p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-lg bg-red-50 border border-red-200 text-red-700 flex items-center justify-center shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-[#0B2239]">
+                  Supprimer un établissement
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                  Option visible et autorisée exclusivement pour{' '}
+                  <span className="font-semibold text-[#0B2239]">{CLINIC_CREATOR_EMAIL}</span>.
+                  Efface définitivement l’établissement choisi et toutes ses données associées.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {managedClinics.length > 1 && (
+                <select
+                  aria-label="Choisir l’établissement à supprimer"
+                  value={selectedDeleteClinicId}
+                  onChange={(e) => setSelectedDeleteClinicId(e.target.value)}
+                  className="min-h-[42px] px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white min-w-[220px]"
+                >
+                  {managedClinics.map((c) => (
+                    <option key={c.clinicId} value={c.clinicId}>
+                      {c.name} ({c.city})
+                      {c.clinicId === clinicId ? ' · Actif' : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const target =
+                    managedClinics.find((c) => c.clinicId === selectedDeleteClinicId) ??
+                    managedClinics.find((c) => c.clinicId === clinicId) ??
+                    clinic;
+                  if (target) setDeleteTargetClinic(target);
+                }}
+                className="min-h-[42px] px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Supprimer cet établissement</span>
+              </button>
+            </div>
+          </div>
+
+          {deletedClinicNotice && (
+            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-3">
+              <span>{deletedClinicNotice}</span>
+              <button
+                type="button"
+                onClick={() => setDeletedClinicNotice(null)}
+                className="text-emerald-800 font-semibold shrink-0 cursor-pointer"
+              >
+                OK
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Matrice des règles Firestore par service */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200">
@@ -1681,6 +1765,22 @@ export function AdminRolesModule({ doctors }: AdminRolesModuleProps) {
         onClose={() => setCreateAccountOpen(false)}
         onCreated={handleStaffCreated}
       />
+
+      {canCreateClinic && (
+        <DeleteClinicModal
+          open={Boolean(deleteTargetClinic)}
+          clinicTarget={deleteTargetClinic}
+          isActiveClinic={deleteTargetClinic?.clinicId === clinicId}
+          onClose={() => setDeleteTargetClinic(null)}
+          onDeleted={(deletedName, switchedToName) =>
+            setDeletedClinicNotice(
+              switchedToName
+                ? `L’établissement « ${deletedName} » a été définitivement supprimé. Basculement vers « ${switchedToName} ».`
+                : `L’établissement « ${deletedName} » a été définitivement supprimé.`,
+            )
+          }
+        />
+      )}
     </div>
   );
 }

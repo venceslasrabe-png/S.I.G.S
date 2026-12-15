@@ -22,8 +22,9 @@ import {
 import { CLINIC_CREATOR_EMAIL, useAuth } from '../contexts/AuthContext';
 import { FIREBASE_PROJECT_ID } from '../lib/firebase';
 import { processClinicLogoFile } from '../lib/clinicLogo';
-import { CONGO_CITIES, ROLE_LABELS } from '../types/clinic';
+import { Clinic, CONGO_CITIES, ROLE_LABELS } from '../types/clinic';
 import { ClinicLogoMark, MedicalCrossMark } from './MedicalBrand';
+import { DeleteClinicModal } from './DeleteClinicModal';
 
 const HERO_IMAGE_PATH = '/src/assets/images/clinic_medical_hero_1797079812013.jpg';
 
@@ -86,6 +87,8 @@ export function AuthGateView() {
   const [joinCode, setJoinCode] = useState('');
   const [submittingOnboarding, setSubmittingOnboarding] = useState(false);
   const [onboardingError, setOnboardingError] = useState<string | null>(null);
+  const [deleteTargetClinic, setDeleteTargetClinic] = useState<Clinic | null>(null);
+  const [deletedClinicNotice, setDeletedClinicNotice] = useState<string | null>(null);
 
   const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
 
@@ -125,6 +128,8 @@ export function AuthGateView() {
       setClinicLogoDataUrl('');
       setJoinCode('');
       setOnboardingError(null);
+      setDeleteTargetClinic(null);
+      setDeletedClinicNotice(null);
     }
   }, [firebaseUser]);
 
@@ -850,6 +855,19 @@ export function AuthGateView() {
                 </div>
               )}
 
+              {deletedClinicNotice && (
+                <div className="mt-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-3">
+                  <span>{deletedClinicNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setDeletedClinicNotice(null)}
+                    className="text-emerald-800 font-semibold shrink-0 cursor-pointer"
+                  >
+                    OK
+                  </button>
+                </div>
+              )}
+
               {canCreateClinic && managedClinics.length > 0 && (
                 <div className="mt-4 p-3.5 rounded-lg bg-[#F9FCFC] border border-[#DDE7EA] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
@@ -874,14 +892,26 @@ export function AuthGateView() {
                             {c.city} · Code {c.joinCode}
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          disabled={switchingClinic}
-                          onClick={() => void switchClinic(c)}
-                          className="min-h-[34px] px-3 py-1.5 bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-xs font-semibold rounded-lg shrink-0 cursor-pointer"
-                        >
-                          {switchingClinic ? 'Ouverture…' : 'Administrer'}
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={switchingClinic}
+                            onClick={() => void switchClinic(c)}
+                            className="min-h-[34px] px-3 py-1.5 bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          >
+                            {switchingClinic ? 'Ouverture…' : 'Administrer'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={switchingClinic}
+                            onClick={() => setDeleteTargetClinic(c)}
+                            title={`Supprimer ${c.name}`}
+                            aria-label={`Supprimer ${c.name}`}
+                            className="min-h-[34px] min-w-[34px] px-2 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg inline-flex items-center justify-center cursor-pointer disabled:opacity-60"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1106,6 +1136,19 @@ export function AuthGateView() {
         <footer className="border-t border-[#DDE7EA] bg-white py-3 px-6 text-center text-xs text-slate-500">
           Aucun croisement de données entre établissements · Règles Firestore multi-tenants
         </footer>
+
+        {canCreateClinic && (
+          <DeleteClinicModal
+            open={Boolean(deleteTargetClinic)}
+            clinicTarget={deleteTargetClinic}
+            onClose={() => setDeleteTargetClinic(null)}
+            onDeleted={(deletedName) =>
+              setDeletedClinicNotice(
+                `L’établissement « ${deletedName} » et toutes ses données ont été définitivement supprimés.`,
+              )
+            }
+          />
+        )}
       </div>
     );
   }

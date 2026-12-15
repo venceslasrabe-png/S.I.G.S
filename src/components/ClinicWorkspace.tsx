@@ -24,6 +24,7 @@ import {
   Pill,
   ShieldCheck,
   Stethoscope,
+  Trash2,
   UserCheck,
   UserCog,
   Users,
@@ -37,6 +38,7 @@ import {
   Appointment,
   CashSession,
   CashTransaction,
+  Clinic,
   Devis,
   Doctor,
   Facture,
@@ -66,6 +68,7 @@ import { DoctorsModule } from './DoctorsModule';
 import { DocumentsModule } from './DocumentsModule';
 import { AdminRolesModule } from './AdminRolesModule';
 import { AuditLogModule } from './AuditLogModule';
+import { DeleteClinicModal } from './DeleteClinicModal';
 
 type NavTab = 'dashboard' | DashboardTargetTab;
 
@@ -105,6 +108,7 @@ export function ClinicWorkspace() {
     managedClinics,
     switchingClinic,
     switchClinic,
+    deletingClinicId,
     sessionLocked,
     lockReason,
     unlockError,
@@ -165,6 +169,8 @@ export function ClinicWorkspace() {
   const [externalSelectedPatient, setExternalSelectedPatient] = useState<Patient | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [idleWarningSeconds, setIdleWarningSeconds] = useState<number | null>(null);
+  const [deleteClinicTarget, setDeleteClinicTarget] = useState<Clinic | null>(null);
+  const [deletedClinicNotice, setDeletedClinicNotice] = useState<string | null>(null);
   const lastActivityRef = useRef<number>(Date.now());
 
   useEffect(() => {
@@ -1213,16 +1219,16 @@ export function ClinicWorkspace() {
             </p>
           )}
           {canCreateClinic && managedClinics.length > 0 && (
-            <div className="pt-2.5">
+            <div className="pt-2.5 space-y-2">
               <label
                 htmlFor="sidebar-clinic-switcher"
-                className="block text-[10px] font-semibold uppercase tracking-wider text-teal-200/80 mb-1"
+                className="block text-[10px] font-semibold uppercase tracking-wider text-teal-200/80"
               >
                 Établissement actif ({managedClinics.length})
               </label>
               <select
                 id="sidebar-clinic-switcher"
-                disabled={switchingClinic}
+                disabled={switchingClinic || Boolean(deletingClinicId)}
                 value={clinicId}
                 onChange={(e) => {
                   const next = managedClinics.find((c) => c.clinicId === e.target.value);
@@ -1236,6 +1242,19 @@ export function ClinicWorkspace() {
                   </option>
                 ))}
               </select>
+              <button
+                type="button"
+                disabled={switchingClinic || Boolean(deletingClinicId)}
+                onClick={() => {
+                  const target =
+                    managedClinics.find((c) => c.clinicId === clinicId) ?? clinic;
+                  if (target) setDeleteClinicTarget(target);
+                }}
+                className="w-full min-h-[34px] px-2.5 py-1.5 text-[11px] font-medium text-red-200 hover:text-white bg-red-950/40 hover:bg-red-700/80 border border-red-400/25 rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Supprimer cet établissement</span>
+              </button>
             </div>
           )}
         </div>
@@ -1383,16 +1402,16 @@ export function ClinicWorkspace() {
                 </p>
               )}
               {canCreateClinic && managedClinics.length > 0 && (
-                <div className="pt-2">
+                <div className="pt-2 space-y-2">
                   <label
                     htmlFor="mobile-clinic-switcher"
-                    className="block text-[10px] font-semibold uppercase tracking-wider text-teal-200/80 mb-1"
+                    className="block text-[10px] font-semibold uppercase tracking-wider text-teal-200/80"
                   >
                     Établissement actif
                   </label>
                   <select
                     id="mobile-clinic-switcher"
-                    disabled={switchingClinic}
+                    disabled={switchingClinic || Boolean(deletingClinicId)}
                     value={clinicId}
                     onChange={(e) => {
                       const next = managedClinics.find((c) => c.clinicId === e.target.value);
@@ -1409,6 +1428,22 @@ export function ClinicWorkspace() {
                       </option>
                     ))}
                   </select>
+                  <button
+                    type="button"
+                    disabled={switchingClinic || Boolean(deletingClinicId)}
+                    onClick={() => {
+                      const target =
+                        managedClinics.find((c) => c.clinicId === clinicId) ?? clinic;
+                      if (target) {
+                        setMobileMenuOpen(false);
+                        setDeleteClinicTarget(target);
+                      }
+                    }}
+                    className="w-full min-h-[34px] px-2.5 py-1.5 text-[11px] font-medium text-red-200 hover:text-white bg-red-950/40 hover:bg-red-700/80 border border-red-400/25 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Supprimer cet établissement</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -1518,6 +1553,18 @@ export function ClinicWorkspace() {
         )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-10 max-w-7xl w-full mx-auto">
+          {deletedClinicNotice && (
+            <div className="mb-5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-3">
+              <span>{deletedClinicNotice}</span>
+              <button
+                type="button"
+                onClick={() => setDeletedClinicNotice(null)}
+                className="text-emerald-800 hover:text-emerald-950 font-semibold shrink-0 cursor-pointer"
+              >
+                OK
+              </button>
+            </div>
+          )}
           {activeTab === 'dashboard' && allowedTabs.includes('dashboard') && (
             <DashboardModule
               patients={patients}
@@ -1695,6 +1742,22 @@ export function ClinicWorkspace() {
           )}
         </div>
       </nav>
+
+      {canCreateClinic && (
+        <DeleteClinicModal
+          open={Boolean(deleteClinicTarget)}
+          clinicTarget={deleteClinicTarget}
+          isActiveClinic={deleteClinicTarget?.clinicId === clinicId}
+          onClose={() => setDeleteClinicTarget(null)}
+          onDeleted={(deletedName, switchedToName) =>
+            setDeletedClinicNotice(
+              switchedToName
+                ? `L’établissement « ${deletedName} » a été définitivement supprimé. Basculement automatique vers « ${switchedToName} ».`
+                : `L’établissement « ${deletedName} » a été définitivement supprimé.`,
+            )
+          }
+        />
+      )}
     </div>
   );
 }

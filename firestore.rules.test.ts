@@ -128,5 +128,18 @@ export const multiTenantSecurityAssertions = [
     actor: { clinicId: 'clinicA', role: 'caissier' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    name: '19. Suppression d’un établissement par un 2ᵉ administrateur délégué ou autre utilisateur',
+    collection: 'clinics/clinicA',
+    operation: 'delete',
+    actor: { clinicId: 'clinicA', role: 'admin', email: 'delegue@clinicA.cg', emailVerified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '20. Suppression d’un auditLog par venceslasrabe@gmail.com tant que l’établissement existe encore',
+    collection: 'clinics/clinicA/auditLogs/log1',
+    operation: 'delete',
+    actor: { clinicId: 'clinicA', role: 'admin', email: 'venceslasrabe@gmail.com', emailVerified: true },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
-
