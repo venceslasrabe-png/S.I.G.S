@@ -113,6 +113,7 @@
         "consultationFeeFcfa": { "type": "number" },
         "availability": { "type": "string", "enum": ["disponible", "en_consultation", "absent"] },
         "linkedUserId": { "type": "string", "maxLength": 128 },
+        "photoDataUrl": { "type": "string", "maxLength": 120000 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

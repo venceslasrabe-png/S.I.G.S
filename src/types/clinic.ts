@@ -125,6 +125,7 @@ export interface Doctor {
   consultationFeeFcfa: number;
   availability: DoctorAvailability;
   linkedUserId: string;
+  photoDataUrl?: string;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }

@@ -67,3 +67,61 @@ export function ClinicLogoMark({
     </div>
   );
 }
+
+interface DoctorAvatarProps {
+  photoDataUrl?: string;
+  fullName?: string;
+  className?: string;
+  textClassName?: string;
+}
+
+function extractDoctorInitials(fullName: string): string {
+  const cleaned = fullName
+    .replace(/^(dr\.?|docteur|pr\.?)\s+/i, '')
+    .trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'DR';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+}
+
+export function DoctorAvatar({
+  photoDataUrl,
+  fullName = 'Médecin',
+  className = 'w-11 h-11',
+  textClassName = 'text-xs',
+}: DoctorAvatarProps) {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [photoDataUrl]);
+
+  const safePhoto =
+    photoDataUrl && isValidClinicLogoDataUrl(photoDataUrl) ? photoDataUrl : '';
+
+  if (!safePhoto || imgError) {
+    return (
+      <div
+        aria-hidden="true"
+        className={`${className} rounded-full bg-teal-50 border border-teal-200 text-teal-800 font-bold flex items-center justify-center shrink-0 select-none ${textClassName}`}
+      >
+        {extractDoctorInitials(fullName)}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`${className} rounded-full bg-slate-100 border border-[#DDE7EA] overflow-hidden shrink-0`}
+    >
+      <img
+        src={safePhoto}
+        alt={`Photo de profil de ${fullName}`}
+        referrerPolicy="no-referrer"
+        onError={() => setImgError(true)}
+        className="w-full h-full object-cover"
+      />
+    </div>
+  );
+}

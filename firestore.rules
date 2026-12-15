@@ -234,7 +234,7 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'fullName', 'specialty', 'registrationNumber', 'phone', 'consultationFeeFcfa',
-        'availability', 'linkedUserId', 'createdAt', 'updatedAt'
+        'availability', 'linkedUserId', 'photoDataUrl', 'createdAt', 'updatedAt'
       ]) &&
       data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
       data.specialty is string && data.specialty.size() >= 2 && data.specialty.size() <= 80 &&
@@ -243,6 +243,20 @@ service cloud.firestore {
       data.consultationFeeFcfa is number && data.consultationFeeFcfa >= 0 && data.consultationFeeFcfa <= 2000000 &&
       data.availability in ['disponible', 'en_consultation', 'absent'] &&
       data.linkedUserId is string && data.linkedUserId.size() <= 128 &&
+      (!('photoDataUrl' in data) || (
+        data.photoDataUrl is string &&
+        data.photoDataUrl.size() <= 120000 &&
+        (
+          data.photoDataUrl == '' ||
+          (
+            data.photoDataUrl.size() > 23 &&
+            (
+              data.photoDataUrl[0:22] == 'data:image/png;base64,' ||
+              data.photoDataUrl[0:23] == 'data:image/jpeg;base64,'
+            )
+          )
+        )
+      )) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -963,11 +977,17 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
           (
-            isClinicAdmin(clinicId) ||
+            (
+              isClinicAdmin(clinicId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'fullName', 'specialty', 'registrationNumber', 'phone',
+                'consultationFeeFcfa', 'availability', 'linkedUserId', 'photoDataUrl', 'updatedAt'
+              ])
+            ) ||
             (
               hasClinicRole(clinicId, ['medecin']) &&
               existing().linkedUserId == request.auth.uid &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['availability', 'updatedAt'])
+              incoming().diff(existing()).affectedKeys().hasOnly(['availability', 'photoDataUrl', 'updatedAt'])
             )
           );
 

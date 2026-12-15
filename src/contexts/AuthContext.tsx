@@ -715,7 +715,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await sendPasswordResetEmail(auth, cleanEmail);
       return {
         ok: true,
-        message: `Un e-mail de réinitialisation a été envoyé à ${cleanEmail} (vérifiez aussi les spams).`,
+        message: `Un e-mail de réinitialisation a été envoyé à ${cleanEmail} (vérifiez aussi les spams). Ce lien permet aussi de définir un mot de passe pour vous connecter par adresse mail sur un compte Google.`,
       };
     } catch (error) {
       const code =

@@ -286,7 +286,7 @@ export function AuthGateView() {
                       <CheckCircle2 className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
                       <span>
                         Déconnexion effectuée. Connectez-vous avec votre adresse mail et votre mot
-                        de passe pour accéder à votre poste.
+                        de passe, ou cliquez sur « Continuer avec Google ».
                       </span>
                     </div>
                     <button
@@ -308,7 +308,7 @@ export function AuthGateView() {
                       Connexion au poste de travail
                     </h2>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      Accès direct à votre rôle et à vos services autorisés.
+                      Connexion autorisée par adresse mail ou via « Continuer avec Google ».
                     </p>
                   </div>
                 </div>
@@ -624,6 +624,16 @@ export function AuthGateView() {
                   ? 'Envoi en cours…'
                   : 'Renvoyer l’e-mail de vérification'}
               </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={signingIn}
+              onClick={() => void signInWithGoogle('signin')}
+              className="w-full min-h-[42px] px-4 py-2 text-xs font-semibold text-[#0B2239] bg-white hover:bg-slate-50 disabled:opacity-60 border border-[#DDE7EA] rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <UserCheck className="w-3.5 h-3.5 text-teal-700" />
+              <span>Continuer avec Google</span>
             </button>
 
             <button

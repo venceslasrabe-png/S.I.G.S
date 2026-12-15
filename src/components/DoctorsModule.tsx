@@ -6,12 +6,23 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { ChevronRight, Plus, Stethoscope, Users, X } from 'lucide-react';
+import {
+  Camera,
+  ChevronRight,
+  ImagePlus,
+  Plus,
+  Stethoscope,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
 import { db } from '../lib/firebase';
 import { handleFirestoreError, OperationType } from '../lib/firestoreError';
 import { recordAuditLog } from '../lib/audit';
+import { isValidDoctorPhotoDataUrl, processDoctorPhotoFile } from '../lib/clinicLogo';
 import { clampString, formatFcfa } from '../lib/formatters';
 import { useAuth } from '../contexts/AuthContext';
+import { DoctorAvatar } from './MedicalBrand';
 import {
   ActiveRole,
   AVAILABILITY_LABELS,
@@ -46,6 +57,10 @@ export function DoctorsModule({
   const [phone, setPhone] = useState('');
   const [consultationFeeFcfa, setConsultationFeeFcfa] = useState('10000');
   const [availability, setAvailability] = useState<DoctorAvailability>('disponible');
+  const [photoDataUrl, setPhotoDataUrl] = useState('');
+  const [processingPhoto, setProcessingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [updatingQuickPhoto, setUpdatingQuickPhoto] = useState(false);
 
   const isAdmin = effectiveRole === 'admin';
 
@@ -82,6 +97,8 @@ export function DoctorsModule({
     setPhone('');
     setConsultationFeeFcfa('10000');
     setAvailability('disponible');
+    setPhotoDataUrl('');
+    setPhotoError(null);
     setFormError(null);
     setModalOpen(true);
   };
@@ -94,8 +111,28 @@ export function DoctorsModule({
     setPhone(doctor.phone);
     setConsultationFeeFcfa(String(doctor.consultationFeeFcfa));
     setAvailability(doctor.availability);
+    setPhotoDataUrl(doctor.photoDataUrl || '');
+    setPhotoError(null);
     setFormError(null);
     setModalOpen(true);
+  };
+
+  const handleModalPhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setFormError(null);
+    setProcessingPhoto(true);
+    try {
+      const processed = await processDoctorPhotoFile(file);
+      setPhotoDataUrl(processed);
+    } catch (error) {
+      setFormError(
+        error instanceof Error ? error.message : 'Impossible d’importer cette photo.',
+      );
+    } finally {
+      setProcessingPhoto(false);
+    }
   };
 
   const handleSaveDoctor = async (e: React.FormEvent) => {
@@ -119,6 +156,8 @@ export function DoctorsModule({
       100,
     );
 
+    const cleanPhoto = isValidDoctorPhotoDataUrl(photoDataUrl) ? photoDataUrl : '';
+
     try {
       if (editingDoctor) {
         await updateDoc(doc(db, 'clinics', clinicId, 'doctors', editingDoctor.id), {
@@ -128,6 +167,7 @@ export function DoctorsModule({
           phone: clampString(phone, 30),
           consultationFeeFcfa: fee,
           availability,
+          photoDataUrl: cleanPhoto,
           updatedAt: serverTimestamp(),
         });
         await recordAuditLog({
@@ -136,7 +176,7 @@ export function DoctorsModule({
           entityType: 'medecin',
           entityId: editingDoctor.id,
           entityLabel: cleanName,
-          details: `Mise à jour fiche médecin (${cleanSpecialty} · ${formatFcfa(fee)}).`,
+          details: `Mise à jour fiche médecin (${cleanSpecialty} · ${formatFcfa(fee)}${cleanPhoto ? ' · Photo de profil' : ''}).`,
           actorUid: firebaseUser.uid,
           actorName,
           actorRole: effectiveRole as ActiveRole,
@@ -150,6 +190,7 @@ export function DoctorsModule({
           consultationFeeFcfa: fee,
           availability,
           linkedUserId: '',
+          photoDataUrl: cleanPhoto,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -159,7 +200,7 @@ export function DoctorsModule({
           entityType: 'medecin',
           entityId: ref.id,
           entityLabel: cleanName,
-          details: `Ajout médecin traitant (${cleanSpecialty} · ${formatFcfa(fee)}).`,
+          details: `Ajout médecin traitant (${cleanSpecialty} · ${formatFcfa(fee)}${cleanPhoto ? ' · Avec photo' : ''}).`,
           actorUid: firebaseUser.uid,
           actorName,
           actorRole: effectiveRole as ActiveRole,
@@ -212,6 +253,100 @@ export function DoctorsModule({
         OperationType.UPDATE,
         `clinics/${clinicId}/doctors/${doctor.id}`,
       );
+    }
+  };
+
+  const handleQuickPhotoUpload = async (
+    doctor: Doctor,
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !firebaseUser || !clinicId || effectiveRole === 'aucun') return;
+    const canEditPhoto =
+      isAdmin || (effectiveRole === 'medecin' && doctor.linkedUserId === firebaseUser.uid);
+    if (!canEditPhoto) return;
+
+    setPhotoError(null);
+    setUpdatingQuickPhoto(true);
+    const actorName = clampString(
+      userAccount?.displayName || firebaseUser.displayName || 'Médecin',
+      100,
+    );
+
+    try {
+      const processed = await processDoctorPhotoFile(file);
+      await updateDoc(doc(db, 'clinics', clinicId, 'doctors', doctor.id), {
+        photoDataUrl: processed,
+        updatedAt: serverTimestamp(),
+      });
+      await recordAuditLog({
+        clinicId,
+        action: 'modification',
+        entityType: 'medecin',
+        entityId: doctor.id,
+        entityLabel: doctor.fullName,
+        details: 'Photo de profil du médecin mise à jour.',
+        actorUid: firebaseUser.uid,
+        actorName,
+        actorRole: effectiveRole as ActiveRole,
+      });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        !error.message.includes('Firebase') &&
+        !error.message.includes('permissions')
+      ) {
+        setPhotoError(error.message);
+      } else {
+        handleFirestoreError(
+          error,
+          OperationType.UPDATE,
+          `clinics/${clinicId}/doctors/${doctor.id}`,
+        );
+      }
+    } finally {
+      setUpdatingQuickPhoto(false);
+    }
+  };
+
+  const handleQuickPhotoRemove = async (doctor: Doctor) => {
+    if (!firebaseUser || !clinicId || effectiveRole === 'aucun') return;
+    const canEditPhoto =
+      isAdmin || (effectiveRole === 'medecin' && doctor.linkedUserId === firebaseUser.uid);
+    if (!canEditPhoto) return;
+
+    setPhotoError(null);
+    setUpdatingQuickPhoto(true);
+    const actorName = clampString(
+      userAccount?.displayName || firebaseUser.displayName || 'Médecin',
+      100,
+    );
+
+    try {
+      await updateDoc(doc(db, 'clinics', clinicId, 'doctors', doctor.id), {
+        photoDataUrl: '',
+        updatedAt: serverTimestamp(),
+      });
+      await recordAuditLog({
+        clinicId,
+        action: 'modification',
+        entityType: 'medecin',
+        entityId: doctor.id,
+        entityLabel: doctor.fullName,
+        details: 'Photo de profil du médecin retirée.',
+        actorUid: firebaseUser.uid,
+        actorName,
+        actorRole: effectiveRole as ActiveRole,
+      });
+    } catch (error) {
+      handleFirestoreError(
+        error,
+        OperationType.UPDATE,
+        `clinics/${clinicId}/doctors/${doctor.id}`,
+      );
+    } finally {
+      setUpdatingQuickPhoto(false);
     }
   };
 
@@ -276,31 +411,38 @@ export function DoctorsModule({
                     isSelected ? 'bg-teal-50/70' : 'hover:bg-slate-50'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <p className="font-semibold text-sm text-[#0B2239] truncate">
-                      {doctor.fullName}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-600 truncate">
-                      {doctor.specialty} ·{' '}
-                      <span className="font-mono tabular-nums text-amber-800 font-medium">
-                        {formatFcfa(doctor.consultationFeeFcfa)}
-                      </span>
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      <span
-                        className={
-                          doctor.availability === 'disponible'
-                            ? 'text-emerald-700 font-semibold'
-                            : doctor.availability === 'en_consultation'
-                              ? 'text-amber-700 font-semibold'
-                              : 'text-slate-500'
-                        }
-                      >
-                        {AVAILABILITY_LABELS[doctor.availability]}
-                      </span>
-                      {' · '}
-                      <span className="font-mono">{doctor.registrationNumber}</span>
-                    </p>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <DoctorAvatar
+                      photoDataUrl={doctor.photoDataUrl}
+                      fullName={doctor.fullName}
+                      className="w-11 h-11"
+                    />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm text-[#0B2239] truncate">
+                        {doctor.fullName}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-600 truncate">
+                        {doctor.specialty} ·{' '}
+                        <span className="font-mono tabular-nums text-amber-800 font-medium">
+                          {formatFcfa(doctor.consultationFeeFcfa)}
+                        </span>
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        <span
+                          className={
+                            doctor.availability === 'disponible'
+                              ? 'text-emerald-700 font-semibold'
+                              : doctor.availability === 'en_consultation'
+                                ? 'text-amber-700 font-semibold'
+                                : 'text-slate-500'
+                          }
+                        >
+                          {AVAILABILITY_LABELS[doctor.availability]}
+                        </span>
+                        {' · '}
+                        <span className="font-mono">{doctor.registrationNumber}</span>
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
@@ -321,58 +463,111 @@ export function DoctorsModule({
           {/* Détail du médecin sélectionné et ses patients suivis */}
           {activeDoctor && (
             <div className="lg:col-span-7 bg-white border border-[#DDE7EA] rounded-xl overflow-hidden">
-              <div className="p-5 border-b border-[#DDE7EA] flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2 text-xs text-teal-800 font-semibold">
-                    <Stethoscope className="w-4 h-4" />
-                    <span>{activeDoctor.specialty}</span>
+              <div className="p-5 border-b border-[#DDE7EA] space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                  <div className="flex items-start gap-4 min-w-0">
+                    <div className="relative shrink-0">
+                      <DoctorAvatar
+                        photoDataUrl={activeDoctor.photoDataUrl}
+                        fullName={activeDoctor.fullName}
+                        className="w-16 h-16 sm:w-20 sm:h-20"
+                        textClassName="text-lg"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-xs text-teal-800 font-semibold">
+                        <Stethoscope className="w-4 h-4 shrink-0" />
+                        <span className="truncate">{activeDoctor.specialty}</span>
+                      </div>
+                      <h2 className="mt-1 text-lg font-bold text-[#0B2239] truncate">
+                        {activeDoctor.fullName}
+                      </h2>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Ordre : <span className="font-mono">{activeDoctor.registrationNumber}</span>
+                        {activeDoctor.phone ? ` · Tél : ${activeDoctor.phone}` : ''}
+                        {' · '}Tarif consultation :{' '}
+                        <span className="font-mono tabular-nums font-semibold text-amber-800">
+                          {formatFcfa(activeDoctor.consultationFeeFcfa)}
+                        </span>
+                      </p>
+
+                      {(isAdmin ||
+                        (effectiveRole === 'medecin' &&
+                          activeDoctor.linkedUserId === firebaseUser?.uid)) && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                          <label className="min-h-[32px] px-2.5 py-1 text-[11px] font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg inline-flex items-center gap-1.5 cursor-pointer">
+                            <Camera className="w-3.5 h-3.5" />
+                            <span>
+                              {updatingQuickPhoto
+                                ? 'Traitement…'
+                                : activeDoctor.photoDataUrl
+                                  ? 'Changer la photo'
+                                  : 'Ajouter une photo'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                              disabled={updatingQuickPhoto}
+                              onChange={(e) => void handleQuickPhotoUpload(activeDoctor, e)}
+                              className="sr-only"
+                            />
+                          </label>
+                          {activeDoctor.photoDataUrl && (
+                            <button
+                              type="button"
+                              disabled={updatingQuickPhoto}
+                              onClick={() => void handleQuickPhotoRemove(activeDoctor)}
+                              className="min-h-[32px] px-2.5 py-1 text-[11px] font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Retirer photo</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <h2 className="mt-1 text-lg font-bold text-[#0B2239]">
-                    {activeDoctor.fullName}
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Ordre : <span className="font-mono">{activeDoctor.registrationNumber}</span>
-                    {activeDoctor.phone ? ` · Tél : ${activeDoctor.phone}` : ''}
-                    {' · '}Tarif consultation :{' '}
-                    <span className="font-mono tabular-nums font-semibold text-amber-800">
-                      {formatFcfa(activeDoctor.consultationFeeFcfa)}
-                    </span>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {(isAdmin ||
+                      (effectiveRole === 'medecin' &&
+                        activeDoctor.linkedUserId === firebaseUser?.uid)) && (
+                      <select
+                        aria-label="Disponibilité du médecin"
+                        value={activeDoctor.availability}
+                        onChange={(e) =>
+                          void handleToggleOwnAvailability(
+                            activeDoctor,
+                            e.target.value as DoctorAvailability,
+                          )
+                        }
+                        className="min-h-[38px] px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white text-slate-800 cursor-pointer"
+                      >
+                        {Object.entries(AVAILABILITY_LABELS).map(([k, label]) => (
+                          <option key={k} value={k}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(activeDoctor)}
+                        className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                      >
+                        Modifier fiche
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {photoError && (
+                  <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                    {photoError}
                   </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {(isAdmin ||
-                    (effectiveRole === 'medecin' &&
-                      activeDoctor.linkedUserId === firebaseUser?.uid)) && (
-                    <select
-                      aria-label="Disponibilité du médecin"
-                      value={activeDoctor.availability}
-                      onChange={(e) =>
-                        void handleToggleOwnAvailability(
-                          activeDoctor,
-                          e.target.value as DoctorAvailability,
-                        )
-                      }
-                      className="min-h-[38px] px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white text-slate-800 cursor-pointer"
-                    >
-                      {Object.entries(AVAILABILITY_LABELS).map(([k, label]) => (
-                        <option key={k} value={k}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(activeDoctor)}
-                      className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-                    >
-                      Modifier fiche
-                    </button>
-                  )}
-                </div>
+                )}
               </div>
 
               <div className="px-5 py-3 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between">
@@ -446,6 +641,53 @@ export function DoctorsModule({
                   {formError}
                 </div>
               )}
+
+              <div className="p-3.5 rounded-lg bg-[#F9FCFC] border border-[#DDE7EA] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <DoctorAvatar
+                    photoDataUrl={photoDataUrl}
+                    fullName={fullName || 'Dr'}
+                    className="w-14 h-14"
+                    textClassName="text-base"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#0B2239]">
+                      Photo de profil (optionnelle)
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Format carré PNG, JPG ou WebP recadré automatiquement
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <label className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg inline-flex items-center gap-1.5 cursor-pointer">
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    <span>
+                      {processingPhoto
+                        ? 'Traitement…'
+                        : photoDataUrl
+                          ? 'Changer'
+                          : 'Importer'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      onChange={(e) => void handleModalPhotoSelect(e)}
+                      className="sr-only"
+                    />
+                  </label>
+                  {photoDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setPhotoDataUrl('')}
+                      className="min-h-[38px] px-2.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Retirer</span>
+                    </button>
+                  )}
+                </div>
+              </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -534,7 +776,7 @@ export function DoctorsModule({
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || processingPhoto}
                   className="min-h-[44px] px-5 py-2 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg disabled:opacity-60 cursor-pointer"
                 >
                   {submitting ? 'Enregistrement…' : 'Enregistrer'}

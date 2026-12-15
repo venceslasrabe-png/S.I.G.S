@@ -357,6 +357,7 @@ export function ClinicWorkspace() {
                 consultationFeeFcfa: Number(data.consultationFeeFcfa) || 0,
                 availability: data.availability,
                 linkedUserId: data.linkedUserId ?? '',
+                photoDataUrl: data.photoDataUrl ?? '',
                 createdAt: data.createdAt ?? null,
                 updatedAt: data.updatedAt ?? null,
               };
