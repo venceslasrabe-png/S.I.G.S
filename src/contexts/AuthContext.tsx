@@ -817,8 +817,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           'La fenêtre de connexion Google a été fermée avant la fin. Cliquez à nouveau pour réessayer.',
         );
       } else if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
         setAuthError(
-          'Ce domaine n’est pas encore autorisé pour la connexion Google. Ouvrez l’URL principale ou vérifiez les domaines autorisés Firebase.',
+          `Ce domaine (${host || 'actuel'}) n’est pas encore autorisé dans Firebase Authentication pour la connexion Google. Ajoutez-le dans Console Firebase → Authentication → Settings → Domaines autorisés.`,
         );
       } else if (code === 'auth/network-request-failed' || msg.includes('network-request-failed')) {
         setAuthError(
@@ -920,6 +921,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         msg.includes('popup-closed-by-user')
       ) {
         setUnlockError('Ré-authentification annulée avant la fin. Cliquez pour réessayer.');
+      } else if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setUnlockError(
+          `Ce domaine (${host || 'actuel'}) n’est pas encore autorisé dans Firebase Authentication → Settings → Domaines autorisés.`,
+        );
       } else {
         setUnlockError('Impossible de vérifier votre identité Google. Réessayez ou déconnectez-vous.');
       }

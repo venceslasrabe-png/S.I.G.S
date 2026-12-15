@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   Building2,
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   Eye,
   EyeOff,
@@ -18,6 +20,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { CLINIC_CREATOR_EMAIL, useAuth } from '../contexts/AuthContext';
+import { FIREBASE_PROJECT_ID } from '../lib/firebase';
 import { processClinicLogoFile } from '../lib/clinicLogo';
 import { CONGO_CITIES, ROLE_LABELS } from '../types/clinic';
 import { ClinicLogoMark, MedicalCrossMark } from './MedicalBrand';
@@ -69,6 +72,7 @@ export function AuthGateView() {
   } | null>(null);
   const [checkingVerification, setCheckingVerification] = useState(false);
   const [resendingVerification, setResendingVerification] = useState(false);
+  const [copiedDomain, setCopiedDomain] = useState(false);
 
   const [onboardingMode, setOnboardingMode] = useState<OnboardingMode>('join');
   const [clinicName, setClinicName] = useState('');
@@ -314,8 +318,57 @@ export function AuthGateView() {
                 </div>
 
                 {displayedError && (
-                  <div className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 space-y-2">
+                  <div className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 space-y-2.5">
                     <p>{displayedError}</p>
+                    {displayedError.includes('pas encore autorisé') && typeof window !== 'undefined' && (
+                      <div className="p-2.5 rounded-md bg-white/80 border border-red-200 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <code className="font-mono text-[11px] text-[#0B2239] truncate">
+                            {window.location.hostname}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void navigator.clipboard
+                                ?.writeText(window.location.hostname)
+                                .then(() => {
+                                  setCopiedDomain(true);
+                                  window.setTimeout(() => setCopiedDomain(false), 2000);
+                                })
+                                .catch(() => {});
+                            }}
+                            className="px-2 py-1 text-[11px] font-semibold bg-red-100 hover:bg-red-200 text-red-900 rounded inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                          >
+                            {copiedDomain ? (
+                              <Check className="w-3 h-3" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                            <span>{copiedDomain ? 'Copié' : 'Copier'}</span>
+                          </button>
+                        </div>
+                        <a
+                          href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 font-semibold text-red-900 underline hover:text-red-700"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Ouvrir Domaines autorisés dans Firebase</span>
+                        </a>
+                      </div>
+                    )}
+                    {displayedError.includes('Sign-in method') && (
+                      <a
+                        href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/providers`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 font-semibold text-red-900 underline hover:text-red-700"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Activer E-mail / Mot de passe dans Firebase</span>
+                      </a>
+                    )}
                     {isInIframe && displayedError.includes('pop-up') && (
                       <a
                         href={window.location.href}
